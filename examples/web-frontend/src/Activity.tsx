@@ -80,11 +80,12 @@ const LINE = 'flex h-5 items-center';
 
 // The day last pointed at, focused or tapped is told below the calendar,
 // today until then, so that a phone, which shows no tooltips, tells it too.
-// Under it, the total of the days, and the cards still new, of any day.
+// Under it, the total of the days, and the cards of the search with those
+// still new among them, of any day.
 // A finger points at a square as soon as it touches it, so a touch picks a
 // day only once it lifts, as a link's tap does, and not as a scroll starts
 // on it.
-function Calendar({ days, new: fresh }: ActivityCounts) {
+function Calendar({ days, cards, new: fresh }: ActivityCounts) {
   const today = days[days.length - 1];
   // Kept by its date, so that the counts read again after a review show.
   const [pointed, setPointed] = useState<string | null>(null);
@@ -142,7 +143,8 @@ function Calendar({ days, new: fresh }: ActivityCounts) {
         <span className="tabular-nums">
           <b className="text-stone-800 dark:text-stone-200">{total}</b> reviews ·{' '}
           <b className="text-stone-800 dark:text-stone-200">{studied}</b> of {days.length} days studied ·{' '}
-          <b className="text-stone-800 dark:text-stone-200">{fresh}</b> new cards left
+          <b className="text-stone-800 dark:text-stone-200">{cards}</b> cards,{' '}
+          <b className="text-stone-800 dark:text-stone-200">{fresh}</b> of them new
         </span>
         <span className="flex items-center gap-1 text-xs text-stone-400" aria-hidden>
           Less
@@ -182,7 +184,7 @@ function CalendarSkeleton() {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className={LINE}>
-          <Skeleton className="h-4 w-96 max-w-full" />
+          <Skeleton className="h-4 w-[26rem] max-w-full" />
         </div>
         <div className="flex h-4 items-center">
           <Skeleton className="h-3 w-36" />

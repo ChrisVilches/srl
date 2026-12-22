@@ -42,11 +42,11 @@ export type Schedule = {
 // among them, and those rated Again.
 export type DayCounts = { day: string; reviews: number; new: number; again: number };
 
-// The study days of a selector's cards (api.activity), and how many of its
-// cards are new: never reviewed since their last reset, drafts and
-// suspended cards too unless the selector leaves them out, as srl stats
-// counts them.
-export type ActivityCounts = { days: DayCounts[]; new: number };
+// The study days of a selector's cards (api.activity), how many cards it
+// matches and how many of them are new: never reviewed since their last
+// reset. Drafts and suspended cards count too unless the selector leaves
+// them out, as srl stats counts them.
+export type ActivityCounts = { days: DayCounts[]; cards: number; new: number };
 
 // A card as `srl find --json` lists it (docs/cli.md, "Items and cards"),
 // with the first line of its item's first field.
@@ -202,13 +202,13 @@ export const api = {
   // The scheduling settings in use.
   schedule: async () => (await call<{ config: { schedule: Schedule } }>('/api/store-config')).config.schedule,
   // The counts of each of the last DAYS study days of SELECTOR's cards,
-  // oldest first, and how many of its cards are new, or null when it
-  // matches no card.
+  // oldest first, how many cards it matches and how many of them are new,
+  // or null when it matches no card.
   activity: async (selector: string, days: number): Promise<ActivityCounts | null> => {
-    const { stats } = await call<{ stats: { days: DayCounts[]; schedule: { new: number } } | null }>(
+    const { stats } = await call<{ stats: { days: DayCounts[]; cards: number; schedule: { new: number } } | null }>(
       `/api/stats?${new URLSearchParams({ sel: selector, days: String(days) })}`,
     );
-    return stats && { days: stats.days, new: stats.schedule.new };
+    return stats && { days: stats.days, cards: stats.cards, new: stats.schedule.new };
   },
   find: async (selector: string) =>
     (await call<{ cards: FoundCard[] }>(`/api/find?${new URLSearchParams({ sel: selector })}`)).cards,
