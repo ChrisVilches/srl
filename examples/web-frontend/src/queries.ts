@@ -62,6 +62,9 @@ export const queries = {
   // Whether srl-web was started with --on-change: fixed while it runs.
   hasOnChange: () => queryOptions({ queryKey: ['has-on-change'], queryFn: api.hasOnChange, staleTime: Infinity }),
 
+  // The LLM srl-web chats with, or null without one: fixed while it runs.
+  chatModel: () => queryOptions({ queryKey: ['chat-model'], queryFn: api.chatModel, staleTime: Infinity }),
+
   // How the --on-change program is doing, read every POLL_MS while it is
   // busy.
   onChangeStatus: (pollMs: number) =>

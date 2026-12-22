@@ -106,6 +106,12 @@ export type NewItem = Record<string, string | boolean>;
 // has had its run.
 export type OnChangeStatus = { busy: boolean; last: { seq: number; error: string | null } | null };
 
+// The LLM srl-web chats with, as --chat-provider and --chat-model name it.
+export type ChatModel = { provider: string; model: string };
+
+// A message of a chat, as OpenAI's chat completions take it.
+export type ChatMessage = { role: 'user' | 'assistant'; content: string };
+
 // Called after each change the page makes to the store.
 const changeListeners = new Set<() => void>();
 
@@ -147,6 +153,37 @@ async function call<T>(path: string, body?: object, signal?: AbortSignal): Promi
 export const api = {
   // Whether srl-web was started with --on-change.
   hasOnChange: async () => (await call<{ on_change: boolean }>('/api/config')).on_change,
+  // The LLM to chat with, or null when srl-web was started without one.
+  chatModel: async () => (await call<{ chat: ChatModel | null }>('/api/config')).chat,
+  // Sends the chat and calls ON_TEXT with each piece of the answer as it
+  // comes. Aborting SIGNAL stops it.
+  chat: async (messages: ChatMessage[], signal: AbortSignal, onText: (text: string) => void) => {
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ messages }),
+      signal,
+    });
+    if (!response.ok || !response.body) {
+      const value = await response.json().catch(() => ({}));
+      throw new Error(value.error ?? `/api/chat failed with status ${response.status}`);
+    }
+    // A JSON object per line: { text }, or { error } last.
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      pending += value;
+      const lines = pending.split('\n');
+      pending = lines.pop()!;
+      for (const line of lines.filter((l) => l.trim() !== '')) {
+        const piece: { text?: string; error?: string } = JSON.parse(line);
+        if (piece.error !== undefined) throw new Error(piece.error);
+        onText(piece.text ?? '');
+      }
+    }
+  },
   onChangeStatus: () => call<OnChangeStatus>('/api/on-change'),
   next: async (selector: string, signal: AbortSignal) =>
     (await call<{ card: Card | null }>(`/api/next?${new URLSearchParams({ sel: selector })}`, undefined, signal)).card,

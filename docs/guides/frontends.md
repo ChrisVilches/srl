@@ -58,7 +58,10 @@ them, what they need and what may differ elsewhere.
   context from `srl notes`, checked with
   `srl add --dry-run` and added with `srl add`, so it knows no rule of
   any kind. A new collection is checked with `srl create --dry-run` and
-  created with `srl create` right before the items are added.
+  created with `srl create` right before the items are added. Given an
+  LLM's API compatible with OpenAI's, such as OpenAI's or DeepSeek's,
+  it also chats about a card once its answer shows, the card and its
+  context given to the LLM with the first message.
 - **`srl-tui`**, in `examples/python-frontend/`: a terminal frontend in
   Python with Rich, with keys that act without Enter, and the card, the
   answer and the context rendered as Markdown on one screen.

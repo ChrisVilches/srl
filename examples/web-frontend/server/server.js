@@ -1,9 +1,11 @@
 // The local server: a JSON API over the srl CLI, and the built frontend.
 //
-// Every API route but /api/config and /api/on-change runs srl commands. There is no SRS logic
-// here: scheduling belongs to srl (see docs/frontends.md).
+// Every API route but /api/config, /api/on-change and /api/chat runs srl commands. There is no
+// SRS logic here: scheduling belongs to srl (see docs/frontends.md).
 //
-//   GET  /api/config       nothing                     → { on_change }
+//   GET  /api/config       nothing                     → { on_change, chat }: chat
+//                                                        is { provider, model }, or
+//                                                        null without --chat-provider
 //   GET  /api/next?sel=…   srl next SEL --json         → { card } or { card: null }
 //   POST /api/review       srl review CARD --rating N  ← { card, rating }
 //   POST /api/suspend      srl suspend id:CARD --reason REASON [--days N]
@@ -59,14 +61,23 @@
 //                                                        is { seq, error } or
 //                                                        null before any run
 //
+// With --chat-provider, chatting about a card with an LLM (see chat.js):
+//
+//   POST /api/chat         the API's chat completions  ← { messages }
+//                                                      → { text } per line, as the
+//                                                        answer comes, and { error }
+//                                                        last if the API fails then
+//
 // Errors are { error: MESSAGE } with status 400 (bad request) or 500 (srl
-// failed), MESSAGE being srl's own message when it comes from srl.
+// failed), MESSAGE being srl's own message when it comes from srl, or 502
+// when the chat's API failed, with its message.
 
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 
+import { ChatError, checkMessages, streamChat } from './chat.js';
 import { createOnChange } from './on-change.js';
 import { SrlError, runSrl } from './srl.js';
 
@@ -105,19 +116,26 @@ const SECURITY_HEADERS = {
 
 class BadRequest extends Error {}
 
+// What a route returns when it has written its answer itself, as a stream.
+const STREAMED = Symbol('streamed');
+
 // Creates the server. DIR is the store passed to srl as --dir (or
 // undefined, to let srl find it), STATIC_DIR the built frontend, or
 // undefined to serve the API only (as in development, where Vite serves the
-// frontend), and ON_CHANGE the program to run after each change, or
-// undefined. The selector is the page's own, kept in its address.
-export function createSrlServer({ dir, staticDir, onChange }) {
+// frontend), ON_CHANGE the program to run after each change, or
+// undefined, and CHAT the chat's settings (chatSettings in chat.js), or
+// null to leave it out. The selector is the page's own, kept in its address.
+export function createSrlServer({ dir, staticDir, onChange, chat = null }) {
   const srl = (args, input, signal) => runSrl(args, { dir, input, signal });
   const hook = onChange ? createOnChange(onChange, dir) : null;
   // Called once srl has made a change.
   const changed = () => hook?.changed();
 
   const routes = {
-    'GET /api/config': async () => ({ on_change: hook !== null }),
+    'GET /api/config': async () => ({
+      on_change: hook !== null,
+      chat: chat && { provider: chat.name, model: chat.model },
+    }),
 
     'GET /api/on-change': async () => hook?.status() ?? { busy: false, last: null },
 
@@ -305,6 +323,45 @@ export function createSrlServer({ dir, staticDir, onChange }) {
       changed();
       return { ids: stdout.split('\n').filter((line) => line.trim() !== '') };
     },
+
+    // The chat is sent on as it is, the card in its first message, and the
+    // answer streamed back as it comes, a JSON object per line. Once it has
+    // started, an error can only be told on a line of its own.
+    'POST /api/chat': async (_url, body, signal, res) => {
+      if (chat === null) {
+        throw new BadRequest('srl-web was started without --chat-provider');
+      }
+      try {
+        checkMessages(body.messages);
+      } catch (error) {
+        throw new BadRequest(error.message);
+      }
+      let started = false;
+      const write = (value) => {
+        if (!started) {
+          // x-accel-buffering: nginx sends each piece on at once.
+          res.writeHead(200, {
+            'content-type': 'application/x-ndjson; charset=utf-8',
+            'cache-control': 'no-store',
+            'x-accel-buffering': 'no',
+          });
+          started = true;
+        }
+        res.write(JSON.stringify(value) + '\n');
+      };
+      try {
+        await streamChat(chat, body.messages, signal, (text) => write({ text }));
+      } catch (error) {
+        if (!started || signal.aborted) throw error;
+        write({ error: error instanceof ChatError ? error.message : `srl-web: ${error.message}` });
+      }
+      if (!started) {
+        // An empty answer.
+        write({ text: '' });
+      }
+      res.end();
+      return STREAMED;
+    },
   };
 
   return createServer(async (req, res) => {
@@ -326,7 +383,10 @@ export function createSrlServer({ dir, staticDir, onChange }) {
           throw new BadRequest(`no route ${req.method} ${url.pathname}`);
         }
         const body = req.method === 'POST' ? await readJson(req) : undefined;
-        sendJson(res, 200, await route(url, body, abort.signal));
+        const value = await route(url, body, abort.signal, res);
+        if (value !== STREAMED) {
+          sendJson(res, 200, value);
+        }
       } else if (staticDir && req.method === 'GET') {
         await sendStatic(res, staticDir, url.pathname);
       } else {
@@ -339,6 +399,8 @@ export function createSrlServer({ dir, staticDir, onChange }) {
         sendJson(res, 400, { error: error.message });
       } else if (error instanceof SrlError) {
         sendJson(res, 500, { error: error.message });
+      } else if (error instanceof ChatError) {
+        sendJson(res, 502, { error: error.message });
       } else {
         console.error(error);
         sendJson(res, 500, { error: `srl-web: ${error.message}` });

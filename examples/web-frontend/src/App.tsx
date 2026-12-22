@@ -1,4 +1,4 @@
-import { CheckIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftRightIcon, CheckIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
@@ -6,6 +6,7 @@ import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router
 import { queryOfSearch, searchOfQuery } from './address';
 import { api, type Card, type Rating, type Today } from './api';
 import { CardDetailsDialog } from './CardDetails';
+import { ChatDialog } from './Chat';
 import { CardBadges, CardFace, CardSkeleton, Counts, DANGER_BUTTON, ErrorView, Key, MAIN_BUTTON, OUTLINE_BUTTON, QUIET_BUTTON, Skeleton, WITH_KEY } from './CardParts';
 import { selectorOfSearch, type Search } from './filters';
 import { FilterButton } from './Filters';
@@ -204,11 +205,27 @@ export function Study() {
     setShowingDetails(true);
   }, [phase]);
 
+  // The chat with an LLM about the card, once its answer shows, when
+  // srl-web has one (--chat-provider). The dialog goes with the answer, and
+  // its chat with it (ChatDialog).
+  const chatModel = useQuery(queries.chatModel()).data ?? null;
+  const [chatting, setChatting] = useState(false);
+  const openChat = useCallback(() => {
+    if (phase.kind !== 'answer' || chatModel === null) return;
+    setChatting(true);
+  }, [phase, chatModel]);
+
   // Keys: space or Enter shows the answer, 1–4 rate, s suspends, i shows the
-  // card's details.
+  // card's details, c opens the chat.
   useKeys((event) => {
     if (event.key === 'i') {
       showDetails();
+      return;
+    }
+    if (event.key === 'c') {
+      // Else the c would be typed in the chat's box, focused as it opens.
+      event.preventDefault();
+      openChat();
       return;
     }
     if (busy) return;
@@ -250,8 +267,21 @@ export function Study() {
                 onRate={rate}
                 onSuspend={askWhy}
                 onDetails={showDetails}
+                onChat={phase.kind === 'answer' && chatModel !== null ? openChat : null}
               />
               <CardDetailsDialog id={phase.card.id} open={showingDetails} onClose={() => setShowingDetails(false)} />
+              {/* Made with the answer, for its card, and gone once the card
+                  is rated or suspended, which always shows another prompt
+                  first, even of the same card. */}
+              {phase.kind === 'answer' && chatModel !== null && (
+                <ChatDialog
+                  key={phase.card.id}
+                  card={phase.card}
+                  model={chatModel}
+                  open={chatting}
+                  onClose={() => setChatting(false)}
+                />
+              )}
             </>
           )}
           <SuspendDialog key={askings} open={askingWhy} onSuspend={suspend} onClose={() => setAskingWhy(false)} />
@@ -298,6 +328,7 @@ function CardView({
   onRate,
   onSuspend,
   onDetails,
+  onChat,
 }: {
   phase: Extract<Phase, { kind: 'prompt' | 'answer' }>;
   busy: boolean;
@@ -305,6 +336,8 @@ function CardView({
   onRate: (rating: Rating) => void;
   onSuspend: () => void;
   onDetails: () => void;
+  // Opens the chat about the card, or null when there is none.
+  onChat: (() => void) | null;
 }) {
   const { card } = phase;
   return (
@@ -361,6 +394,17 @@ function CardView({
           >
             Suspend <Key>s</Key>
           </button>
+          {onChat && (
+            <button
+              onClick={onChat}
+              disabled={busy}
+              title="Chat with an LLM about this card"
+              className={`py-3 text-sm ${WITH_KEY} ${QUIET_BUTTON}`}
+            >
+              <ChatBubbleLeftRightIcon aria-hidden className="h-4 w-4" />
+              Chat <Key>c</Key>
+            </button>
+          )}
         </div>
       </div>
     </div>

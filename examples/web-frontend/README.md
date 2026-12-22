@@ -75,6 +75,21 @@ macOS and Windows (it is tried on Linux only).
   greyed out, before they rate: a key or a tap pressed twice in a row by
   accident doesn't rate a card before its answer is read
   (`RATE_AFTER_MS` in `src/App.tsx`).
+- With an LLM set up (see "Chatting about a card"), **Chat** (`c`), at
+  the right of Suspend once the answer shows, opens a chat about the card
+  in a dialog as tall as the window, whose messages scroll in it
+  (`src/Chat.tsx`). The LLM gets, with the first message, a line saying
+  it comes from a flashcard to chat about, and the card's question (and
+  its revealed question, for a cloze), its answer and the text of its
+  context, each as srl gives it, Markdown and TeX included
+  (`src/chatPrompt.ts`); the dialog shows only what is typed and answered.
+  After that it is a chat like any other. The answer streams in as it
+  comes, rendered as card text is, and Stop ends it, keeping what came.
+  Enter sends, Shift+Enter starts a new line. An answer that fails is
+  taken back, its message put back in the box, with the API's error
+  under the chat. Closing the dialog keeps the chat; rating or
+  suspending the card ends it for good, and leaving Study with one asks
+  first.
 - While the next card is coming, Study shows a skeleton of it, grey bars
   laid out as the card and its buttons will be, in faint colors, so that
   it comes and goes without a flash, as when Check again finds nothing
@@ -381,8 +396,8 @@ npm link          # puts srl-web on PATH
 srl-web
 ```
 
-`srl-web [--port N] [--dir DIR] [--on-change PROGRAM] [--no-open]`
-serves on `http://localhost:4317/` and opens the browser. To start on a
+`srl-web [--port N] [--dir DIR] [--on-change PROGRAM] [--chat-provider
+PROVIDER --chat-model MODEL] [--no-open]` serves on `http://localhost:4317/` and opens the browser. To start on a
 search, open its address, such as
 `http://localhost:4317/?collection=japanese/grammar.jsonl`, or bookmark it. `--dir` is given
 to every `srl` command it runs; without it, `srl` finds the store as
@@ -415,6 +430,35 @@ pushes it; without the option nothing runs.
 - A run that takes more than 2 minutes, such as a `git push` waiting for a
   password, is killed and counted as failed.
 
+### Chatting about a card
+
+`--chat-provider PROVIDER --chat-model MODEL` lets the page chat with an
+LLM about a card once its answer shows, through any API compatible with
+OpenAI's chat completions; without them there is no Chat button.
+
+```sh
+export SRL_WEB_CHAT_API_KEY=sk-…
+srl-web --chat-provider deepseek --chat-model deepseek-chat
+srl-web --chat-provider openai --chat-model gpt-4o-mini
+srl-web --chat-provider http://localhost:11434/v1 --chat-model llama3   # any other
+```
+
+- `PROVIDER` is `openai` (`https://api.openai.com/v1`), `deepseek`
+  (`https://api.deepseek.com/v1`), or the base URL of another API
+  compatible with OpenAI's, to which `/chat/completions` is added.
+- The API key is read from the environment variable
+  `SRL_WEB_CHAT_API_KEY`, not from an option, which other users of the
+  machine could see in the list of processes. It stays on the server:
+  the page sends the chat to `srl-web`, which sends it on with the key.
+- `srl-web` refuses to start when one of the two options is given
+  without the other, when `PROVIDER` is neither a name above nor an
+  `http(s)` URL, or when the key is missing or empty. A wrong key or
+  model is known only from the API: its error, with its own message
+  (such as `openai answered 401: Incorrect API key provided`), is shown
+  in the chat, as is any other.
+- Only the answer is shown: a reasoning model's reasoning, which
+  DeepSeek's sends apart as `reasoning_content`, is left out.
+
 ## How it works
 
 ```
@@ -422,6 +466,7 @@ bin/srl-web.js      the command: options, starting the server, opening the brows
 server/server.js    the server: the API below, and the built frontend from dist/
 server/srl.js       running srl and reading its exit codes
 server/on-change.js running the --on-change program
+server/chat.js      the chat's settings, and sending a chat to the LLM's API
 src/                the frontend: React, React Router, TanStack Query, Tailwind CSS, markdown-it, Heroicons
 ```
 
@@ -432,12 +477,12 @@ its own, so the build keeps only those imported. Import from
 button an `aria-label`, since the icon alone names nothing to a screen
 reader.
 
-Each API route but `/api/config` and `/api/on-change` runs `srl` commands. There is no
+Each API route but `/api/config`, `/api/on-change` and `/api/chat` runs `srl` commands. There is no
 scheduling here; that belongs to `srl`.
 
 | Route | Runs | Answers |
 |---|---|---|
-| `GET /api/config` | nothing | `{"on_change": …}`, whether `srl-web` has `--on-change` |
+| `GET /api/config` | nothing | `{"on_change": …, "chat": …}`, whether `srl-web` has `--on-change`, and the LLM to chat with, `{"provider": …, "model": …}` as the options name them, or `null` |
 | `GET /api/on-change` | nothing | `{"busy": …, "last": …}`: whether a change is still waiting for its run, and the last run, `{"seq": N, "error": …}` with `error` `null` on success, or `null` before any |
 | `GET /api/next?sel=…` | `srl next SEL --json` | `{"card": …}`, what `srl` printed, or `null` when nothing is left |
 | `POST /api/review` | `srl review CARD --rating=N`, for `{"card": CARD, "rating": N}`; `N` must be 1, 2, 3 or 4 | `{}` |
@@ -452,6 +497,7 @@ scheduling here; that belongs to `srl`.
 | `POST /api/add` | `srl add COLLECTION --stdin`, with `--dry-run` for `{"dry_run": true}`, for `{"collection": COLLECTION, "item": ITEM}`; `ITEM` is its one line. A `COLLECTION` `srl collections` doesn't list is created first with `srl create`; with `dry_run`, only `srl create --dry-run` runs | `{"ids": […]}`, or `{"text": …, "fresh": false}`, what `srl add --dry-run` printed: the item as its source would add it, as written in its collection or a source program's preview; for a new collection, `{"text": …, "fresh": true}`, what `srl create --dry-run` printed: the collection and its source |
 | `GET /api/item?id=…` | `srl show ID --json --no-context` | `{"item": …}`, the item object `srl show` printed |
 | `POST /api/edit` | `srl edit --stdin`, for `{"item": ITEM}`; `ITEM` is its one line | `{"ids": […]}` |
+| `POST /api/chat` | the API's `/chat/completions`, streamed, for `{"messages": [{"role": "user" or "assistant", "content": TEXT}…]}`, starting and ending with the user's, the card in the first (`src/chatPrompt.ts`) | a JSON object per line as the answer comes: `{"text": …}`, a piece of it, and, when the API fails once it has started, a last `{"error": …}` |
 
 `/api/find` gives `srl show` at most 500 item IDs at a time, to keep its
 command line short enough for Windows. When the page stops waiting for
@@ -489,11 +535,15 @@ To reach it from elsewhere, put it behind a reverse proxy that adds HTTPS
 and authentication, such as basic auth, and run `srl-web --no-open` on
 the server. Anyone who gets through can do what the page does: read every
 item of the store, add items, and run kind programs, some of which may
-ask an LLM, at your cost. The proxy must send `Host: localhost` (or `127.0.0.1`), or
+ask an LLM, at your cost, and chat with `--chat-provider`'s LLM, at your
+cost too. The proxy must send `Host: localhost` (or `127.0.0.1`), or
 srl-web refuses every request: nginx's `proxy_pass http://127.0.0.1:4317;`
 does so by default, Caddy's `reverse_proxy` needs `header_up Host
 localhost`. A card made by a slow kind program can take longer than a
-proxy's default timeout (60 s in nginx: `proxy_read_timeout`).
+proxy's default timeout (60 s in nginx: `proxy_read_timeout`). The
+chat's answer comes in pieces with `X-Accel-Buffering: no`, which tells
+nginx to pass each on at once; another proxy may need its buffering
+turned off for it to stream.
 
 ### Installing it as an app
 
@@ -538,7 +588,9 @@ npm run dev       # Vite with hot reload on :5173, the API on :4318
 ```
 
 npm runs it in this folder, so choose the store with `SRL_DIR`, or `srl`
-uses the default store. `npm run build` checks the types and builds
+uses the default store, and the chat with `SRL_WEB_CHAT_PROVIDER` and
+`SRL_WEB_CHAT_MODEL`, which are `--chat-provider` and `--chat-model`.
+`npm run build` checks the types and builds
 `dist/`. `npm test` runs the tests of `test/` with Node's own test
 runner: how the search is written in the address's query and read back
 from it, and the selector srl gets for it, among others. Node finds a module of `src/` that another imports only by its
