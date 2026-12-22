@@ -35,7 +35,9 @@ export const WITH_KEY = 'inline-flex items-center justify-center gap-1';
 // With SCROLL_TO_ANSWER, as when studying, revealing the card scrolls
 // smoothly to put the answer in the middle of the view under the top bar
 // (its <main>, src/TopBar.tsx), or its top at the view's top when it is
-// taller than the view, so that its start shows.
+// taller than the view, so that its start shows. It doesn't when the
+// revealed prompt differs from the prompt, as with a cloze, since what
+// changed in the question is then worth seeing too.
 export function CardFace({
   card,
   revealed,
@@ -53,6 +55,7 @@ export function CardFace({
   useEffect(() => {
     const shown = answer.current;
     if (!scrollToAnswer || !revealed || !shown) return;
+    if ((card.prompt_revealed ?? card.prompt) !== card.prompt) return;
     const view = shown.closest('main') ?? document.documentElement;
     const fits = shown.offsetHeight <= view.clientHeight;
     shown.scrollIntoView({ behavior: 'smooth', block: fits ? 'center' : 'start' });

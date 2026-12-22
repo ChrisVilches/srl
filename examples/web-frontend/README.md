@@ -45,7 +45,9 @@ macOS and Windows (it is tried on Linux only).
   doesn't move as the card, then its history, come in.
 - Showing the answer scrolls smoothly to put it in the middle of the
   view under the top bar, or, when it is taller than the view, its top
-  at the top of the view, so its start shows. Browse doesn't: turning a card to its answer there leaves the
+  at the top of the view, so its start shows. It doesn't when the
+  revealed prompt differs from the prompt, as with a cloze, since what
+  changed in the question is then worth seeing too. Browse doesn't: turning a card to its answer there leaves the
   page where it is.
 - After the answer it shows the context, the note the item names with
   `see`, under the note's path. A note in anything but Markdown (by the
