@@ -98,7 +98,27 @@ export function ChatDialog({
         unsaved={messages.length > 0 || draft.trim() !== ''}
         what="The chat about this card will be lost."
       />
-      <Modal open={open} title="Chat about this card" tall onClose={onClose}>
+      <Modal
+        open={open}
+        title="Chat about this card"
+        tall
+        onClose={onClose}
+        actions={
+          waiting ? (
+            <button onClick={() => asking.current?.abort()} className={OUTLINE_BUTTON}>
+              Stop
+            </button>
+          ) : (
+            <button
+              onClick={send}
+              disabled={draft.trim() === ''}
+              className={`px-4 py-2 text-sm ${WITH_KEY} ${MAIN_BUTTON}`}
+            >
+              Send <Key>Enter</Key>
+            </button>
+          )
+        }
+      >
         <div
           ref={scroller}
           onScroll={(event) => {
@@ -131,41 +151,27 @@ export function ChatDialog({
           )}
           {error !== null && <ResultBox tone="error">{error}</ResultBox>}
         </div>
-        <div className="flex items-end gap-2">
-          {/* Enter sends, Shift+Enter starts a new line; Enter that ends an
-              input method's composition, as when typing Japanese, sends
-              nothing. The box can't change while the answer comes, so a
-              message taken back never replaces what was typed. */}
-          <textarea
-            ref={input}
-            value={draft}
-            readOnly={waiting}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                send();
-              }
-            }}
-            rows={2}
-            placeholder="Ask about this card…"
-            aria-label="Your message"
-            className="min-w-0 flex-1 resize-none rounded-lg border border-stone-300 bg-white p-2 text-base text-stone-900 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
-          />
-          {waiting ? (
-            <button onClick={() => asking.current?.abort()} className={OUTLINE_BUTTON}>
-              Stop
-            </button>
-          ) : (
-            <button
-              onClick={send}
-              disabled={draft.trim() === ''}
-              className={`px-4 py-2 text-sm ${WITH_KEY} ${MAIN_BUTTON}`}
-            >
-              Send <Key>Enter</Key>
-            </button>
-          )}
-        </div>
+        {/* The whole width, over the dialog's buttons, Send (or Stop) at the
+            right of Close. Enter sends, Shift+Enter starts a new line; Enter
+            that ends an input method's composition, as when typing
+            Japanese, sends nothing. The box can't change while the answer
+            comes, so a message taken back never replaces what was typed. */}
+        <textarea
+          ref={input}
+          value={draft}
+          readOnly={waiting}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              send();
+            }
+          }}
+          rows={2}
+          placeholder="Ask about this card…"
+          aria-label="Your message"
+          className="shrink-0 resize-none rounded-lg border border-stone-300 bg-white p-2 text-base text-stone-900 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
+        />
       </Modal>
     </>
   );
