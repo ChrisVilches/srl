@@ -13,7 +13,7 @@ likes, such as in a database or behind a web service (see
 An item has:
 
 - **header entries**: its ID, its kind, the note shown as its context,
-  and whether it is a draft (see "Header entries");
+  whether it is a draft, and when it was created (see "Header entries");
 - **fields**: named texts, such as `Q` and `A`, that its kind turns into
   cards (see [cards.md](cards.md), "Kinds").
 
@@ -31,11 +31,37 @@ the same for every source.
 | `kind` | How the fields become cards (see [cards.md](cards.md), "Kinds"). | `qa` |
 | `see` | The path of the note shown as the item's context (see "Context"). | no context |
 | `draft` | The item is a draft (see "Status"). | not a draft |
+| `created` | When the item was created (see "Creation"). | not known |
 
 How they are written depends on the source: `"id": "x7k2m9"` in an item
 object (see "The item object"), `id="x7k2m9"` on an `<item>` of an XML
 collection (see [formats.md](formats.md), "XML"). In every source, each
 entry may be given once, and a misspelled one is an error.
+
+## Creation
+
+An item's `created` says when it was created, in one of two forms:
+
+- **a date**, `2026-12-27`: the study day it was created on, the form to
+  type by hand, such as `created="2026-12-27"` in XML;
+- **a time with its offset**, to the second, as the log writes its times
+  (see [log.md](log.md), "Events"): `2026-12-27T14:03:00+09:00`. Its
+  study day is worked out as a review's is, from its local time in its own
+  offset and `day_starts_at` (see [scheduling.md](scheduling.md), "Days,
+  not minutes"). As in the log, `Z` is not an offset: UTC is `+00:00`.
+
+Any other text is an error. `created` is kept as written: a date stays a
+date, and a time keeps its offset.
+
+`srl add` gives an item without `created` the current time, in the
+second form, with the local offset (see [cli.md](cli.md), "Adding
+items"); an item written any other way, by hand, by a script or by a
+source program, has the `created` it is written with, or none. **An item
+without `created` works as every item does**: its creation is not known,
+and nothing about it depends on it. The one thing `created` changes is
+that `srl next` doesn't offer the cards of an item on the study day it
+was created (see [scheduling.md](scheduling.md), "Choosing the next
+card").
 
 ## Fields
 
@@ -194,6 +220,8 @@ and, for every source:
   "What srl checks");
 - an item in a collection its source doesn't list;
 - a `see` that doesn't name a note (see "Context");
+- a `created` that is neither a date nor a time with its offset (see
+  "Creation");
 - a collection that breaks a rule of collections (see
   [sources.md](sources.md), "Collections"), reported as `COLLECTION: message`.
 
@@ -224,6 +252,7 @@ edit --stdin` as it is.
 ```json
 {"id": "p4n8d2", "kind": "qa",
  "see": "japanese/grammar/wo-mono-tomo-sezu.md", "draft": false,
+ "created": "2026-12-27T14:03:00+09:00",
  "Q": "嵐を{{c1::ものともせず}}、漁師たちは海へ出た。",
  "collection": "japanese/grammar.jsonl", "source": "items",
  "cards": ["p4n8d2.1"],
@@ -238,6 +267,7 @@ Its keys:
 | `kind` | The kind's name, as text. `"qa"` is the same as leaving it out. |
 | `see` | The path of the note shown as context, as text. `null` is the same as leaving it out. |
 | `draft` | `true` or `false`. `false` is the same as leaving it out. |
+| `created` | When the item was created, as text: a date or a time with its offset (see "Creation"). `null` is the same as leaving it out. |
 | a field name (see "Fields") | The field's text. |
 | `collection`, `source`, `cards`, `context` | Given by `srl` only (see below), and ignored wherever an item object is read. |
 
@@ -246,12 +276,12 @@ Its keys:
   instead of being ignored. So is a key given twice, which JSON allows.
 - The fields are in the order of their keys. An item object has at least
   one field.
-- Text values can't be empty, except a field's. Values of the wrong type
-  are errors: an ID, a kind or a `see` written as a number, a draft
-  written as `"yes"`.
+- Text values can't be empty, except a field's. Values of the wrong
+  type are errors: an ID, a kind, a `see` or a `created` written as a
+  number, a draft written as `"yes"`.
 
-`srl show --json` prints every entry, defaults included, its fields, then
-the keys only `srl` gives:
+`srl show --json` prints every entry, defaults included (`created` is
+`null` when it is not known), its fields, then the keys only `srl` gives:
 
 - `collection` is the name of the collection the item is in, and
   `source` the name of its source.

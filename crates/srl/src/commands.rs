@@ -304,6 +304,7 @@ fn find(store: &Store, selector: &Selector, json: bool) -> anyhow::Result<Outcom
                     "item": item.id(),
                     "kind": item.kind().as_str(),
                     "see": item.see(),
+                    "created": item.created(),
                     "collection": item.collection(),
                     "source": item.source(),
                     "status": Status::of(item, card, memories),
@@ -434,6 +435,7 @@ fn add(store: &Store, args: &AddArgs) -> anyhow::Result<Outcome> {
         &args.collection,
         &input,
         seed("for new IDs")?,
+        &now()?,
         dry_run,
     )?;
     if dry_run {

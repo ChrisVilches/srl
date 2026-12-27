@@ -24,9 +24,20 @@ fn srl(args: &[&str]) -> Output {
 }
 
 /// Runs `srl` with `input` on standard input.
-#[expect(clippy::unwrap_used, reason = "a test helper should fail loudly")]
 fn srl_with_input(args: &[&str], input: &str) -> Output {
-    let mut child = srl_command()
+    run_with_input(srl_command(), args, input)
+}
+
+/// Runs `srl` as if it were `now`, in UTC, with `input` on standard input.
+fn srl_with_input_at(now: &str, args: &[&str], input: &str) -> Output {
+    let mut command = srl_command();
+    command.env("SRL_NOW", now).env("TZ", "UTC");
+    run_with_input(command, args, input)
+}
+
+#[expect(clippy::unwrap_used, reason = "a test helper should fail loudly")]
+fn run_with_input(mut command: Command, args: &[&str], input: &str) -> Output {
+    let mut child = command
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -113,7 +124,7 @@ fn jsonl_json_and_xml_collections_are_read_and_written_alike() {
     // name.
     assert_eq!(
         stdout(&srl(&["show", "xml1", "--no-context", "--dir", dir(&tmp)])),
-        "id: xml1\nkind: qa\nsee: rust.md\ndraft: false\nQ:\n  Does this compile?\n\n      let b = a;\nA: No.\ncollection: c.xml\nsource: items\ncards: xml1\ncontext:\n"
+        "id: xml1\nkind: qa\nsee: rust.md\ndraft: false\ncreated:\nQ:\n  Does this compile?\n\n      let b = a;\nA: No.\ncollection: c.xml\nsource: items\ncards: xml1\ncontext:\n"
     );
     // An edit changes only the element of its item; an add goes before
     // `</items>`.
@@ -124,12 +135,12 @@ fn jsonl_json_and_xml_collections_are_read_and_written_alike() {
     assert_eq!(edited.status.code(), Some(0), "{}", stderr(&edited));
     let added = srl_with_input(
         &["add", "c.xml", "--stdin", "--dir", dir(&tmp)],
-        "{\"id\": \"xml2\", \"Q\": \"Two\\nlines\", \"A\": \"a\"}\n",
+        "{\"id\": \"xml2\", \"created\": \"2026-12-27\", \"Q\": \"Two\\nlines\", \"A\": \"a\"}\n",
     );
     assert_eq!(added.status.code(), Some(0), "{}", stderr(&added));
     assert_eq!(
         read(&tmp, "c.xml"),
-        "<items>\n  <!-- By hand. -->\n  <item id=\"xml1\" see=\"rust.md\">\n    <Q>\n      Does this compile?\n\n          let b = a;\n    </Q>\n    <A><![CDATA[No: `a` < `b`.]]></A>\n  </item>\n  <item id=\"xml2\">\n    <Q>\n      Two\n      lines\n    </Q>\n    <A>a</A>\n  </item>\n</items>\n"
+        "<items>\n  <!-- By hand. -->\n  <item id=\"xml1\" see=\"rust.md\">\n    <Q>\n      Does this compile?\n\n          let b = a;\n    </Q>\n    <A><![CDATA[No: `a` < `b`.]]></A>\n  </item>\n  <item id=\"xml2\" created=\"2026-12-27\">\n    <Q>\n      Two\n      lines\n    </Q>\n    <A>a</A>\n  </item>\n</items>\n"
     );
     assert_eq!(
         read(&tmp, "b.json"),
@@ -140,11 +151,11 @@ fn jsonl_json_and_xml_collections_are_read_and_written_alike() {
     for (path, text) in [
         (
             "new/d.json",
-            "[\n  {\n    \"id\": \"new1\",\n    \"Q\": \"q\",\n    \"A\": \"a\"\n  }\n]\n",
+            "[\n  {\n    \"id\": \"new1\",\n    \"created\": \"2026-12-27T14:03:00+00:00\",\n    \"Q\": \"q\",\n    \"A\": \"a\"\n  }\n]\n",
         ),
         (
             "new/e.xml",
-            "<items>\n  <item id=\"new2\">\n    <Q>q</Q>\n    <A>a</A>\n  </item>\n</items>\n",
+            "<items>\n  <item id=\"new2\" created=\"2026-12-27T14:03:00+00:00\">\n    <Q>q</Q>\n    <A>a</A>\n  </item>\n</items>\n",
         ),
     ] {
         let id = if path.ends_with("json") {
@@ -153,7 +164,8 @@ fn jsonl_json_and_xml_collections_are_read_and_written_alike() {
             "new2"
         };
         create(&tmp, path);
-        let added = srl_with_input(
+        let added = srl_with_input_at(
+            "2026-12-27T14:03:00Z",
             &["add", path, "--stdin", "--dir", dir(&tmp)],
             &format!("{{\"id\": \"{id}\", \"Q\": \"q\", \"A\": \"a\"}}\n"),
         );
@@ -226,7 +238,7 @@ fn a_note_srl_gives_no_text_for_is_named_but_not_shown() {
     assert_eq!(shown.status.code(), Some(0), "{}", stderr(&shown));
     assert_eq!(
         stdout(&shown),
-        "id: aaa1\nkind: qa\nsee: paper.pdf\ndraft: false\nQ: q\nA: a\ncollection: a.jsonl\nsource: items\ncards: aaa1\ncontext:\n"
+        "id: aaa1\nkind: qa\nsee: paper.pdf\ndraft: false\ncreated:\nQ: q\nA: a\ncollection: a.jsonl\nsource: items\ncards: aaa1\ncontext:\n"
     );
     let next = json_lines(&srl(&["next", "--json", "--dir", d]));
     assert_eq!(next[0]["see"], "paper.pdf");
@@ -494,11 +506,11 @@ fn find_json_prints_one_card_per_line() {
     assert_eq!(
         json_lines(&output),
         [
-            serde_json::json!({"id": "k3m9q1.2", "item": "k3m9q1", "kind": "qa", "see": "japanese/grammar/wo.md",
+            serde_json::json!({"id": "k3m9q1.2", "item": "k3m9q1", "kind": "qa", "see": "japanese/grammar/wo.md", "created": null,
                 "collection": "japanese/grammar/wo.jsonl",
                 "source": "items", "status": "active", "schedule": "new", "leech": false, "due": null, "suspend_reason": null,
                 "suspend_end": null}),
-            serde_json::json!({"id": "saba01", "item": "saba01", "kind": "qa", "see": null, "collection": "kanji/fish.jsonl",
+            serde_json::json!({"id": "saba01", "item": "saba01", "kind": "qa", "see": null, "created": null, "collection": "kanji/fish.jsonl",
                 "source": "items", "status": "draft", "schedule": "new", "leech": false, "due": null, "suspend_reason": null,
                 "suspend_end": null}),
         ]
@@ -569,7 +581,7 @@ fn show_prints_the_item_and_the_file_its_see_names() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(
         stdout(&output),
-        "id: k3m9q1\nkind: qa\nsee: japanese/grammar/wo.md\ndraft: false\n\
+        "id: k3m9q1\nkind: qa\nsee: japanese/grammar/wo.md\ndraft: false\ncreated:\n\
          Q: {{c1::周囲の反対}}を{{c1::ものともせず}}、{{c2::彼女::who}}は起業した。\n\
          A: Despite everyone's opposition, she started a company.\n\
          collection: japanese/grammar/wo.jsonl\nsource: items\ncards: k3m9q1.1, k3m9q1.2\n\
@@ -593,6 +605,7 @@ fn show_prints_the_item_and_the_file_its_see_names() {
             "kind",
             "see",
             "draft",
+            "created",
             "Q",
             "A",
             "collection",
@@ -605,7 +618,7 @@ fn show_prints_the_item_and_the_file_its_see_names() {
     let plain = srl(&["show", "x7k2m9", "--no-context", "--dir", d]);
     assert_eq!(
         stdout(&plain),
-        "id: x7k2m9\nkind: qa\nsee: japanese/grammar/wo.md\ndraft: false\n\
+        "id: x7k2m9\nkind: qa\nsee: japanese/grammar/wo.md\ndraft: false\ncreated:\n\
          Q: What does 〜をものともせず mean?\nA: Undeterred by (adversity), braving.\n\
          collection: japanese/grammar/wo.jsonl\nsource: items\ncards: x7k2m9\ncontext:\n"
     );
@@ -613,7 +626,7 @@ fn show_prints_the_item_and_the_file_its_see_names() {
     let draft = srl(&["show", "saba01", "--dir", d]);
     assert_eq!(
         stdout(&draft),
-        "id: saba01\nkind: qa\nsee:\ndraft: true\nQ: 鯖\nA: さば — mackerel\ncollection: kanji/fish.jsonl\nsource: items\ncards: saba01\ncontext:\n"
+        "id: saba01\nkind: qa\nsee:\ndraft: true\ncreated:\nQ: 鯖\nA: さば — mackerel\ncollection: kanji/fish.jsonl\nsource: items\ncards: saba01\ncontext:\n"
     );
     let none = srl(&["show", "x7k2m9", "--no-context", "--json", "--dir", d]);
     assert_eq!(json_lines(&none)[0]["context"], serde_json::Value::Null);
@@ -684,21 +697,39 @@ fn add_writes_items_with_their_header_entries() {
         "srl: cannot create generated/wo.jsonl: it exists already, in the source items; \
          nothing was created\n"
     );
-    let dry = srl_with_input(&[&args[..], &["--dry-run"]].concat(), input);
+    // An item without `created` is created now, to the second, with the
+    // local offset; one given keeps it.
+    let now = "2026-12-27T14:03:09Z";
+    let input = format!("{input}{{\"Q\": \"q\", \"A\": \"a\", \"created\": \"2020-01-02\"}}\n");
+    let dry = srl_with_input_at(now, &[&args[..], &["--dry-run"]].concat(), &input);
     assert_eq!(dry.status.code(), Some(0), "{}", stderr(&dry));
     assert!(
         stdout(&dry).contains(
-            "\"see\":\"japanese/grammar/wo.md\",\"draft\":true,\"Q\":\"Use 〜をものともせず\\nabout football.\""
+            "\"see\":\"japanese/grammar/wo.md\",\"draft\":true,\"created\":\"2026-12-27T14:03:09+00:00\",\"Q\":\"Use 〜をものともせず\\nabout football.\""
         ),
         "{}",
         stdout(&dry)
     );
     assert_eq!(stdout(&dry).matches("\"see\":").count(), 1);
+    assert_eq!(
+        stdout(&dry)
+            .matches("\"created\":\"2026-12-27T14:03:09+00:00\"")
+            .count(),
+        2
+    );
+    assert!(stdout(&dry).contains("\"created\":\"2020-01-02\""));
     assert_eq!(read(&tmp, "generated/wo.jsonl"), "");
-    let added = srl_with_input(&args, input);
+    let added = srl_with_input_at(now, &args, &input);
     assert_eq!(added.status.code(), Some(0), "{}", stderr(&added));
     let ids = lines(&added);
-    assert_eq!(ids.len(), 2);
+    assert_eq!(ids.len(), 3);
+    let shown = srl(&["show", &ids[2], "--json", "--dir", d]);
+    assert_eq!(json_lines(&shown)[0]["created"], "2020-01-02");
+    let found = srl(&["find", &format!("id:{}", ids[0]), "--json", "--dir", d]);
+    assert_eq!(
+        json_lines(&found)[0]["created"],
+        "2026-12-27T14:03:09+00:00"
+    );
     let drafts = srl(&["find", "in:generated", "is:draft", "--dir", d]);
     assert_eq!(lines(&drafts).len(), 2);
     let context = srl(&["show", &ids[0], "--json", "--dir", d]);
@@ -2130,6 +2161,7 @@ fn srl_seed_makes_new_ids_repeatable() {
         let mut child = srl_command()
             .args(["add", "n.jsonl", "--stdin", "--dir", dir(&tmp)])
             .env("SRL_SEED", "7")
+            .env("SRL_NOW", "2026-01-05T09:00:00Z")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -2412,7 +2444,7 @@ fn a_source_program_s_items_are_studied_changed_and_shown() {
     let plain = srl(&["show", "cat001", "--no-context", "--dir", d]);
     assert_eq!(
         stdout(&plain),
-        "id: cat001\nkind: qa\nsee:\ndraft: true\nQ: 猫\nA: cat\ncollection: vocab/words\nsource: vocab\ncards: cat001\ncontext:\n"
+        "id: cat001\nkind: qa\nsee:\ndraft: true\ncreated:\nQ: 猫\nA: cat\ncollection: vocab/words\nsource: vocab\ncards: cat001\ncontext:\n"
     );
     calls(&tmp);
     let accepted = srl(&["accept", "id:cat001", "--dir", d]);

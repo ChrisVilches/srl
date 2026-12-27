@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::{Map, Value};
 
-use crate::domain::item::{Entries, Field, ItemId, is_field_key};
+use crate::domain::item::{Creation, Entries, Field, ItemId, is_field_key};
 
 /// The keys that `srl show --json` prints and nothing reads: they are
 /// ignored wherever an item object is read.
@@ -23,8 +23,8 @@ pub(crate) struct Object {
     pub(crate) fields: Vec<Field>,
 }
 
-/// Reads `text` as an item object. `"kind": "qa"`, `"see": null` and
-/// `"draft": false` mean the same as leaving the key out. Whether the kind
+/// Reads `text` as an item object. `"kind": "qa"`, `"see": null`,
+/// `"draft": false` and `"created": null` mean the same as leaving the key out. Whether the kind
 /// exists, the fields suit it and `see` names a file of study material is
 /// checked later. Errors are plain reasons.
 pub(crate) fn read(text: &str) -> Result<Object, String> {
@@ -69,6 +69,12 @@ pub(crate) fn from_pairs(pairs: Vec<(String, Value)>) -> Result<Object, String> 
                 };
                 object.entries.draft = draft;
             }
+            "created" => {
+                if !value.is_null() {
+                    let text = text_of(&key, value)?;
+                    object.entries.created = Some(Creation::parse(&text)?);
+                }
+            }
             key if READ_ONLY.contains(&key) => {}
             key if is_field_key(key) => {
                 let Value::String(text) = value else {
@@ -81,8 +87,8 @@ pub(crate) fn from_pairs(pairs: Vec<(String, Value)>) -> Result<Object, String> 
             }
             key => {
                 return Err(format!(
-                    "`{key}` is neither a header entry (`id`, `kind`, `see`, `draft`), a field \
-                     name (uppercase letters, digits and _, starting with a letter), nor a key \
+                    "`{key}` is neither a header entry (`id`, `kind`, `see`, `draft`, \
+                     `created`), a field name (uppercase letters, digits and _, starting with a letter), nor a key \
                      only srl gives (`collection`, `source`, `cards`, `context`)"
                 ));
             }
@@ -121,6 +127,9 @@ pub(crate) fn written(entries: &Entries, fields: &[Field]) -> Map<String, Value>
     }
     if entries.draft {
         object.insert("draft".to_owned(), Value::Bool(true));
+    }
+    if let Some(created) = &entries.created {
+        object.insert("created".to_owned(), Value::from(created.as_str()));
     }
     for field in fields {
         object.insert(field.key.clone(), Value::from(field.text.as_str()));
@@ -170,13 +179,14 @@ mod tests {
     #[test]
     fn entries_and_fields_are_read_in_order() {
         let object = read(
-            r#"{"id": "abc", "kind": "words", "see": "a b.md", "draft": true, "Q": "q", "A": "a", "collection": "x", "source": "items", "cards": [], "context": null}"#,
+            r#"{"id": "abc", "kind": "words", "see": "a b.md", "draft": true, "created": "2026-12-27", "Q": "q", "A": "a", "collection": "x", "source": "items", "cards": [], "context": null}"#,
         )
         .unwrap();
         assert_eq!(object.entries.id.unwrap().as_str(), "abc");
         assert_eq!(object.entries.kind.as_deref(), Some("words"));
         assert_eq!(object.entries.see.as_deref(), Some("a b.md"));
         assert!(object.entries.draft);
+        assert_eq!(object.entries.created.unwrap().as_str(), "2026-12-27");
         let keys = object.fields.iter().map(|field| field.key.as_str());
         assert_eq!(keys.collect::<Vec<_>>(), ["Q", "A"]);
     }
@@ -184,7 +194,8 @@ mod tests {
     #[test]
     fn defaults_mean_the_same_as_leaving_the_key_out() {
         assert_eq!(
-            read(r#"{"kind": "qa", "see": null, "draft": false, "Q": "q"}"#).unwrap(),
+            read(r#"{"kind": "qa", "see": null, "draft": false, "created": null, "Q": "q"}"#)
+                .unwrap(),
             read(r#"{"Q": "q"}"#).unwrap()
         );
     }
@@ -205,6 +216,10 @@ mod tests {
             r#"{"Q": "q", "see": ""}"#,
             r#"{"Q": "q", "draft": "yes"}"#,
             r#"{"Q": "q", "drfat": true}"#,
+            r#"{"Q": "q", "created": ""}"#,
+            r#"{"Q": "q", "created": "2026-13-01"}"#,
+            r#"{"Q": "q", "created": "2026-12-27T14:03:00"}"#,
+            r#"{"Q": "q", "created": 20261227}"#,
         ] {
             assert!(read(text).is_err(), "accepted {text}");
         }
@@ -216,6 +231,12 @@ mod tests {
         assert_eq!(
             Value::Object(written(&object.entries, &object.fields)).to_string(),
             r#"{"id":"abc","Q":"q"}"#
+        );
+        let object =
+            read(r#"{"created": "2026-12-27T14:03:00+09:00", "Q": "q", "draft": true}"#).unwrap();
+        assert_eq!(
+            Value::Object(written(&object.entries, &object.fields)).to_string(),
+            r#"{"draft":true,"created":"2026-12-27T14:03:00+09:00","Q":"q"}"#
         );
     }
 }

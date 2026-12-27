@@ -32,9 +32,10 @@ Whatever the collection, an item is added and changed with `srl add` and
   | `draft` | `true`: not studied until `srl accept`. |
   | `see` | The note shown as the item's context: a path relative to the store's folder that `srl notes` lists, such as `japanese/grammar/wo.md`. Without it, the item has no context. |
   | `kind` | The kind. `qa` is the default; any other is a kind program named in `[kinds]` of `.srl/config.toml`, whose fields are its own. `srl kinds` describes every kind and its fields. |
+  | `created` | When the item was created: a date, `2026-12-27`, or a time with its offset, `2026-12-27T14:03:00+09:00`. `srl add` gives the current time when it is left out; an item written by hand may say a date (`created="2026-12-27"` in XML) or nothing. `srl next` doesn't offer an item's cards on the day it was created. |
 
-  `"kind": "qa"`, `"see": null` and `"draft": false` are the same as
-  leaving them out.
+  `"kind": "qa"`, `"see": null`, `"draft": false` and `"created": null`
+  are the same as leaving them out.
 - **Uppercase keys are fields**, and their values the fields' text. A
   newline in a field is `\n`; code needs no special treatment.
 - Any other key is an error, except `collection`, `source`, `cards` and

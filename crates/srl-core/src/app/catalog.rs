@@ -631,6 +631,7 @@ fn written_item(origin: Origin, programs: &Programs) -> Result<Item> {
         kind,
         see: read.entries.see.clone(),
         draft: read.entries.draft,
+        created: read.entries.created.clone(),
         fields: read.fields.clone(),
         cards: Vec::new(),
         groups: Vec::new(),
@@ -697,7 +698,7 @@ mod tests {
         assert_eq!(ids, ["k3m9q1.1", "k3m9q1.2"]);
         assert_eq!(
             items[0].json(None).to_string(),
-            r#"{"id":"x7k2m9","kind":"qa","see":null,"draft":false,"Q":"What?","A":"That.","collection":"n.jsonl","source":"items","cards":["x7k2m9"],"context":null}"#
+            r#"{"id":"x7k2m9","kind":"qa","see":null,"draft":false,"created":null,"Q":"What?","A":"That.","collection":"n.jsonl","source":"items","cards":["x7k2m9"],"context":null}"#
         );
     }
 

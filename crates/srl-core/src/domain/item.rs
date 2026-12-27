@@ -5,6 +5,7 @@
 //! [`crate::source`]); the catalog turns what every source reads into
 //! [`Item`]s, which the rest of `srl` works with.
 
+pub(crate) mod creation;
 pub(crate) mod object;
 
 use std::fmt;
@@ -16,6 +17,7 @@ use crate::domain::card::CardId;
 use crate::error::Spot;
 use crate::kind::Kind;
 use crate::{Error, Result};
+pub(crate) use creation::Creation;
 use object::Object;
 
 /// One field of an item: its key and its text.
@@ -36,6 +38,7 @@ pub(crate) struct Entries {
     pub(crate) kind: Option<String>,
     pub(crate) see: Option<String>,
     pub(crate) draft: bool,
+    pub(crate) created: Option<Creation>,
 }
 
 /// Whether `key` can name a field: uppercase letters `A`–`Z`, digits and
@@ -159,6 +162,7 @@ pub struct Item {
     pub(crate) kind: Kind,
     pub(crate) see: Option<String>,
     pub(crate) draft: bool,
+    pub(crate) created: Option<Creation>,
     pub(crate) fields: Vec<Field>,
     /// The card IDs in groups of siblings, as the kind gave them.
     pub(crate) groups: Vec<Vec<CardId>>,
@@ -208,6 +212,11 @@ impl Item {
 
     pub fn is_draft(&self) -> bool {
         self.draft
+    }
+
+    /// The item's `created`, as written, if it has one.
+    pub fn created(&self) -> Option<&str> {
+        self.created.as_ref().map(Creation::as_str)
     }
 
     pub fn fields(&self) -> &[Field] {
@@ -261,6 +270,7 @@ impl Item {
         object.insert("kind".to_owned(), Value::from(self.kind.as_str()));
         object.insert("see".to_owned(), Value::from(self.see.clone()));
         object.insert("draft".to_owned(), Value::Bool(self.draft));
+        object.insert("created".to_owned(), Value::from(self.created()));
         for field in &self.fields {
             object.insert(field.key.clone(), Value::from(field.text.as_str()));
         }

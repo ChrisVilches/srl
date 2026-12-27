@@ -96,6 +96,8 @@ Things that explain "why didn't my card show up?":
 - **Errors stop everything.** An error in any source makes `srl next` fail
   with the collection and item at fault; see the `fixing-problems` skill.
 - `srl next` exits with 1 and prints nothing when nothing is left today.
+  Items created today are not studied until the next day, so questions
+  just added with `srl add` wait for tomorrow.
 - **A card that can't be made stops `srl next`.** If the card it picks
   comes from a kind program that fails (an LLM API that is down, a
   missing key), `srl next` exits with 2 and the reason, every time, and

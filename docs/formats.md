@@ -120,7 +120,7 @@ item you write needs an `id` of your own, unique in the store (see
 <?xml version="1.0" encoding="UTF-8"?>
 <items>
   <!-- Ownership in Rust. -->
-  <item id="b19x0q" see="rust/ownership.md">
+  <item id="b19x0q" see="rust/ownership.md" created="2026-12-27">
     <Q>
       Does this compile?
 
@@ -146,8 +146,10 @@ item you write needs an `id` of your own, unique in the store (see
 2. **`<items>` holds `<item>` elements**, and comments and blank space
    between them; nothing else.
 3. **An `<item>`'s attributes are its header entries** (see
-   [items.md](items.md), "Header entries"): `id`, `kind`, `see` and
-   `draft`, which is `true` or `false`. Their values are read as an item
+   [items.md](items.md), "Header entries"): `id`, `kind`, `see`, `draft`,
+   which is `true` or `false`, and `created`, a date such as
+   `created="2026-12-27"` or a time with its offset (see
+   [items.md](items.md), "Creation"). Their values are read as an item
    object's: `kind="qa"` and `draft="false"` are the same as leaving them
    out. Any other attribute is an error.
 4. **An `<item>` holds its fields**, at least one: each an element named
@@ -198,7 +200,8 @@ change collections by these rules:
      other byte of the file stays the same**, including line endings and
      a byte order mark. A changed item's line is written again as the
      item object of its entries and fields, in that order: only the
-     entries that differ from their defaults, without spaces
+     entries that differ from their defaults, in the order `id`, `kind`,
+     `see`, `draft`, `created`, without spaces
      (`{"id":"x7k2m9","Q":"…"}`); its spacing, the order of its keys and
      its escapes are not kept. New items are appended, one line each. A
      removed item's line is removed with its line ending.
@@ -211,8 +214,8 @@ change collections by these rules:
      and line endings, when nothing but spaces and tabs is beside it on
      them, and alone otherwise. `srl` writes
      an element with its entries as attributes, in the order `id`,
-     `kind`, `see`, `draft`, and each field as an element of its own, on
-     one line when its text is one line, and laid out over several,
+     `kind`, `see`, `draft`, `created`, and each field as an element of
+     its own, on one line when its text is one line, and laid out over several,
      indented as its element is, when it has several: those that rule 5
      reads back as written. A text that holds `<` or `&`, or that the
      layout would change, such as one whose every line is indented or

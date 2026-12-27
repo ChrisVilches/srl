@@ -46,7 +46,8 @@ aren't kept (see [cards.md](cards.md), "Kind programs").
 - **The time and the random numbers can be fixed**, for tests and
   scripts. `SRL_NOW`, a time such as `2026-01-05T09:00:00Z`, is the
   current time for every command: the time that reviews are recorded
-  with, and the time today's study day is worked out from. The time zone
+  with, that `srl add` gives new items as `created`, and the time today's
+  study day is worked out from. The time zone
   is still the system's, or `TZ`. `SRL_SEED`, a whole number from 0 to
   18446744073709551615, replaces the random numbers that new IDs are made
   from and that `srl next` uses to pick a card, so the same store gives
@@ -96,14 +97,17 @@ aren't kept (see [cards.md](cards.md), "Kind programs").
 
 ```json
 {"id": "k3m9q1.2", "item": "k3m9q1", "kind": "qa", "see": "japanese/grammar/wo.md",
- "collection": "japanese/grammar.jsonl", "source": "items", "status": "active",
+ "created": "2026-10-20", "collection": "japanese/grammar.jsonl", "source": "items",
+ "status": "active",
  "schedule": "due", "leech": false, "due": "2026-10-24", "suspend_reason": null,
  "suspend_end": null}
 ```
 
-`kind` is the item's kind and `see` the path of its note, or `null`, as
-in `srl show --json` (see [cards.md](cards.md), "Kinds", and
-[items.md](items.md), "Context"); `srl find` doesn't read the note. `status` says whether the card is studied (see [items.md](items.md),
+`kind` is the item's kind, `see` the path of its note, or `null`, and
+`created` when the item was created, as written, or `null` when it is not
+known, as in `srl show --json` (see [cards.md](cards.md), "Kinds", and
+[items.md](items.md), "Context" and "Creation"); `srl find` doesn't read
+the note. `status` says whether the card is studied (see [items.md](items.md),
 "Status"), `schedule` where it is in its schedule, and `leech` whether it
 keeps being forgotten (see [scheduling.md](scheduling.md), "Schedule" and
 "Leeches"). `due` is the study day the card is due, or `null` for a new card.
@@ -161,8 +165,8 @@ be in any collection, of any source. Blank lines are ignored. What `srl show
 --json` prints is such input: its keys `collection`, `source`, `cards` and
 `context` are ignored. Each object is the whole new item, not a
 change to the old one: an entry left out takes its default, and a field
-left out is
-gone.
+left out is gone. So an item given without `created` no longer says when
+it was created: start from what `srl show --json` prints to keep it.
 
 - **Every line is checked before anything is written**: if any line is not
   a valid item object, names no item, names an item another line names
@@ -320,12 +324,16 @@ srl add generated/japanese.jsonl --stdin <<'JSONL'
 JSONL
 ```
 
-- **The lowercase keys `id`, `kind`, `see` and `draft` are header
-  entries** (see [items.md](items.md), "Header entries"). Each may be left
-  out: the item then gets a new ID, is `qa`, has no context, and is not a
-  draft. An `id` given is kept, and must not be used by an item of the
-  store or another line. A `see` names a note, never the collection the
-  items are added to (see [items.md](items.md), "Context").
+- **The lowercase keys `id`, `kind`, `see`, `draft` and `created` are
+  header entries** (see [items.md](items.md), "Header entries"). Each may
+  be left out: the item then gets a new ID, is `qa`, has no context, is
+  not a draft, and was created now, the current time to the second with
+  the local offset, such as `2026-12-27T14:03:00+09:00` (see
+  [items.md](items.md), "Creation"). An `id` given is kept, and must not
+  be used by an item of the store or another line; a `created` given is
+  kept, so that an import keeps the dates of what it imports. A `see`
+  names a note, never the collection the items are added to (see
+  [items.md](items.md), "Context").
 - **Uppercase keys are field names, and their values the fields' text**,
   in the order given. Which fields are accepted is up to the kind, so `srl
   add` works the same for every kind there is; `srl kinds` describes them.

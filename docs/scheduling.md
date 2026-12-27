@@ -88,8 +88,9 @@ is the system's clock, or `SRL_NOW` when it is set (see [cli.md](cli.md),
 
 ## Choosing the next card: `srl next SELECTOR`
 
-`srl next` puts the active cards matching the selector in this order, and
-keeps those that the sibling rule allows:
+`srl next` puts the active cards matching the selector in this order,
+leaving out those of items created today, and keeps those that the
+sibling rule allows:
 
 1. **Due cards**, ordered by due day (oldest first), then by card ID.
 2. **Then new cards**, if today's new-card limit is not reached: cards with
@@ -114,6 +115,22 @@ If no card qualifies, `srl next` prints nothing and exits with status 1.
 It picks one card only: if that card can't be made, `srl next` fails,
 and doesn't go on to another (see [cli.md](cli.md), "Studying").
 
+### Items created today
+
+> **`srl next` doesn't offer a card whose item was created on today's
+> study day, or on a later one.**
+
+An item you just wrote is fresh in your mind, so answering it the same
+day says little about whether you will remember it: its cards wait for
+the next study day. The study day of an item's creation is that of its
+`created` (see [items.md](items.md), "Creation"); a `created` on a later
+day than today, such as a mistyped year, holds the cards back until that
+day. An item without `created` is never held back.
+
+The rule only decides what `srl next` offers. The cards are still new
+(`is:new`), `srl find` and `srl cards` list them, and `srl review` can
+record them at any time.
+
 ### Siblings
 
 An item's kind puts its cards in **groups**, and the cards of one group
@@ -128,8 +145,9 @@ own. For siblings:
 > where a card never reviewed counts as longest ago, and ties go to the
 > lowest card ID** (see [cards.md](cards.md), "Card IDs", for their order).
 
-A card is **eligible** if it is active, matches the selector, and is due,
-or is new while today's new-card limit is not reached. "Reviewed" means its
+A card is **eligible** if it is active, matches the selector, its item
+was not created today or later (see "Items created today"), and it is
+due, or is new while today's new-card limit is not reached. "Reviewed" means its
 last review in the log, whether before or after a reset.
 
 This rule never starves a card. Take an eligible card B of a group with k

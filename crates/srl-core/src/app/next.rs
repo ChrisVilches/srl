@@ -30,7 +30,8 @@ pub fn next<'a>(
 }
 
 /// The next card among those that match `selector` (plus
-/// `is:active`), with its item, if there is one.
+/// `is:active`), with its item, if there is one. Cards of items created
+/// today or later are left out.
 ///
 /// Due cards come first, by due day and then card ID; then new cards, in
 /// the order they are written, if fewer than `new_per_day` cards had their
@@ -47,9 +48,15 @@ fn pick<'a>(
     let selector = selector.and_status(Status::Active);
     let limit = usize::try_from(config.schedule.new_per_day).expect("a u32 should fit in a usize");
     let new_allowed = memories.new_today() < limit;
+    let created_before_today = |item: &Item| {
+        item.created
+            .as_ref()
+            .is_none_or(|created| created.study_day(&config.schedule) < memories.today())
+    };
     let eligible = selector
         .select(catalog.cards(), memories)
         .into_iter()
+        .filter(|(item, _)| created_before_today(item))
         .filter(|(_, card)| match memories.place(card) {
             Place::Due => true,
             Place::New => new_allowed,

@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Schedule;
 use crate::domain::item::Entries;
+use crate::domain::item::creation::local_time;
 use crate::domain::item::object::written;
 use crate::kind::Kind;
 use crate::{CardId, Error, Item, Result, Store};
@@ -102,11 +103,7 @@ impl Event {
 
     /// The local date and time of the event, as written (its own offset).
     fn local(&self) -> std::result::Result<DateTime, String> {
-        let t = self.t();
-        t.parse::<jiff::Timestamp>()
-            .map_err(|error| format!("its time `{t}` is not ISO 8601 with an offset ({error})"))?;
-        t.parse::<DateTime>()
-            .map_err(|error| format!("its time `{t}` is not ISO 8601 ({error})"))
+        local_time(self.t()).map_err(|reason| format!("its time {reason}"))
     }
 
     /// Checks what serde can't: the time, the rating and the days of a
@@ -136,8 +133,8 @@ pub(crate) fn time(now: &Zoned) -> String {
 
 /// The `hash` of an item: the start of the SHA-256, in hex, of its kind and
 /// fields as an item object, written as `srl` writes one, with the fields
-/// in the order of their names (see `docs/log.md`). Its ID, `see` and
-/// `draft` are left out, and so are how its source writes it and the order
+/// in the order of their names (see `docs/log.md`). Its ID, `see`,
+/// `draft` and `created` are left out, and so are how its source writes it and the order
 /// its fields are written in, so that only a change to the question changes
 /// it.
 pub(crate) fn hash(item: &Item) -> String {

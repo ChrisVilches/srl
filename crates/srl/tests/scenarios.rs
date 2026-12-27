@@ -140,8 +140,13 @@ impl Store {
     /// Studies until `srl next` has nothing left, giving every card
     /// `rating`, and returns the IDs of the cards studied, in order.
     fn study(&self, now: &str, rating: u8) -> Vec<String> {
+        self.study_matching(now, rating, &[])
+    }
+
+    /// Studies the cards that match `selector` as [`Store::study`] does.
+    fn study_matching(&self, now: &str, rating: u8, selector: &[&str]) -> Vec<String> {
         let mut studied = Vec::new();
-        while let Some(card) = self.next(now, &[]) {
+        while let Some(card) = self.next(now, selector) {
             let id = text(&card, "id");
             self.review(now, &id, rating);
             studied.push(id);
@@ -339,14 +344,19 @@ fn drafts_added_by_a_tool_are_studied_once_accepted() {
     assert_eq!(drafts.lines().count(), 2);
     assert!(drafts.contains("Capital of Peru?"), "{drafts}");
     store.ok(&now, &["accept", "in:generated"]);
-    let studied = store.study(&now, 3);
+    // Added today, they wait for the next study day.
+    assert!(store.next(&now, &[]).is_none());
+    let tomorrow = at(2, 19);
+    let studied = store.study(&tomorrow, 3);
     assert_eq!(studied.len(), 2);
     assert_eq!(
-        store.ok(&now, &["show", &studied[0], "--no-context"]),
+        store.ok(&tomorrow, &["show", &studied[0], "--no-context"]),
         format!(
-            "id: {0}\nkind: qa\nsee: geography/capitals.md\ndraft: false\nQ: Capital of Peru?\nA: Lima\n\
+            "id: {0}\nkind: qa\nsee: geography/capitals.md\ndraft: false\ncreated: {1}\n\
+             Q: Capital of Peru?\nA: Lima\n\
              collection: generated/capitals.jsonl\nsource: items\ncards: {0}\ncontext:\n",
-            studied[0]
+            studied[0],
+            now.replace('Z', "+00:00")
         )
     );
 }
@@ -403,8 +413,11 @@ fn an_agents_questions_are_studied_like_any_other() {
     assert_eq!(store.ok(&now, &["find", "is:draft"]).lines().count(), 3);
     store.ok(&now, &["accept", "collection:generated/capitals.jsonl"]);
     assert!(!store.read("generated/capitals.jsonl").contains("draft"));
+    // Added today, they wait for the next study day.
+    assert!(store.next(&now, &[]).is_none());
     // Studied as any card: the person's notes are the context of the items
     // that name them, and the item without `see` has none.
+    let now = at(2, 19);
     let mut contexts = Vec::new();
     while let Some(card) = store.next(&now, &[]) {
         let id = text(&card, "id");
@@ -422,9 +435,13 @@ fn an_agents_questions_are_studied_like_any_other() {
             assert!(text_of(context).starts_with("# Capitals"), "{context}");
         }
     }
-    // The next day, the forgotten card comes back, and only it.
-    let tomorrow = at(2, 19);
-    assert_eq!(store.study(&tomorrow, 3), [ids[0].clone()]);
+    // The next day, the forgotten card comes back, and only it of the
+    // agent's.
+    let tomorrow = at(3, 19);
+    assert_eq!(
+        store.study_matching(&tomorrow, 3, &["source:generated"]),
+        [ids[0].clone()]
+    );
     // The person fixes an answer through `srl show --json` and `srl edit`:
     // its line is written again, the others stay as they were, and the
     // schedule is kept.
@@ -448,6 +465,38 @@ fn an_agents_questions_are_studied_like_any_other() {
     assert!(after.contains("Cairo (القاهرة)"), "{after}");
     assert_eq!(store.due(&tomorrow, &ids[1]), due);
     store.ok(&tomorrow, &["check"]);
+}
+
+#[test]
+fn items_created_today_wait_for_the_next_study_day() {
+    // Day 2 is 2026-03-02; its study day starts at 4:00.
+    let store = Store::new(&[(
+        "geography/capitals.xml",
+        concat!(
+            "<items>\n",
+            "  <item id=\"old\"><Q>Capital of Peru?</Q><A>Lima</A></item>\n",
+            "  <item id=\"day\" created=\"2026-03-02\"><Q>Capital of Chile?</Q><A>Santiago</A></item>\n",
+            "  <item id=\"time\" created=\"2026-03-02T10:00:00+09:00\"><Q>{{c1::Cairo}} is in {{c2::Egypt}}.</Q></item>\n",
+            "  <item id=\"night\" created=\"2026-03-02T03:00:00+00:00\"><Q>Capital of Kenya?</Q><A>Nairobi</A></item>\n",
+            "  <item id=\"future\" created=\"2026-03-05\"><Q>Capital of Mali?</Q><A>Bamako</A></item>\n",
+            "</items>\n",
+        ),
+    )]);
+    // An item without `created`, and one created before 4:00, which
+    // belongs to the study day before, are studied; none of the cards of
+    // the others is.
+    assert_eq!(store.study(&at(2, 19), 3), ["old", "night"]);
+    // The next study day, they are, but for the one created later still.
+    assert_eq!(store.study(&at(3, 19), 3), ["day", "time.1"]);
+    // A cloze's siblings come one a day, as always.
+    let new = ["id:time,future"];
+    assert_eq!(store.study_matching(&at(4, 19), 3, &new), ["time.2"]);
+    // Created on day 5, so not offered then.
+    assert_eq!(store.next(&at(5, 19), &["id:future"]), None);
+    assert_eq!(
+        store.study_matching(&at(6, 19), 3, &["id:future"]),
+        ["future"]
+    );
 }
 
 /// The text of a JSON value, or "" if it is not text.

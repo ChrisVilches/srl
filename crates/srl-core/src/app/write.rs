@@ -11,10 +11,13 @@
 
 use std::collections::HashSet;
 
+use jiff::Zoned;
+
 use crate::app::catalog::check_new;
 use crate::domain::item::object::{self, Object};
-use crate::domain::item::{Entries, Origin};
+use crate::domain::item::{Creation, Entries, Origin};
 use crate::domain::random;
+use crate::log;
 use crate::source::{Change, Refusal};
 use crate::{Catalog, Error, Item, ItemId, Result};
 
@@ -101,12 +104,13 @@ pub fn accept(catalog: &Catalog, items: &[&Item], dry_run: bool) -> Result<Vec<I
 
 /// `srl add COLLECTION`: adds the items of `input`, one item object per
 /// line, to the collection `collection`, which must exist. An item without
-/// an `id` gets a new one.
+/// an `id` gets a new one, and an item without `created` the time `now`.
 pub fn add(
     catalog: &Catalog,
     collection: &str,
     input: &str,
     seed: u64,
+    now: &Zoned,
     dry_run: bool,
 ) -> Result<Added> {
     refuse_problems(catalog)?;
@@ -138,6 +142,7 @@ pub fn add(
         });
     }
     let mut fresh = fresh_ids(catalog, given, seed);
+    let created = Creation::parse(&log::time(now)).expect("srl should write a valid time");
     let new = lines
         .iter()
         .map(|(_, object)| {
@@ -150,6 +155,13 @@ pub fn add(
             Object {
                 entries: Entries {
                     id: Some(id),
+                    created: Some(
+                        object
+                            .entries
+                            .created
+                            .clone()
+                            .unwrap_or_else(|| created.clone()),
+                    ),
                     ..object.entries.clone()
                 },
                 fields: object.fields.clone(),
@@ -523,6 +535,14 @@ mod tests {
         fs::read_to_string(store.file(path)).unwrap()
     }
 
+    /// The time new items are added at: `created` is `2026-12-27T14:03:00+00:00`.
+    fn now() -> Zoned {
+        "2026-12-27T14:03:00Z"
+            .parse::<jiff::Timestamp>()
+            .unwrap()
+            .to_zoned(jiff::tz::TimeZone::UTC)
+    }
+
     #[test]
     fn an_item_without_an_id_stops_every_write() {
         let text = "{\"id\": \"aaa1\", \"draft\": true, \"Q\": \"a\", \"A\": \"b\"}\n{\"Q\": \"c\", \"A\": \"d\"}\n";
@@ -573,13 +593,13 @@ mod tests {
             ("my notes/b c.md", "Prose.\n"),
         ]);
         let input = "{\"id\": \"mine\", \"Q\": \"Two\\nlines\", \"see\": \"my notes/b c.md\", \"A\": \"x\", \"kind\": \"qa\"}\n\n{\"draft\": true, \"Q\": \"{{c1::y}}\"}\n";
-        let added = add(&catalog(&store), "a.jsonl", input, 3, false).unwrap();
+        let added = add(&catalog(&store), "a.jsonl", input, 3, &now(), false).unwrap();
         let [one, two] = added.ids.as_slice() else {
             panic!("expected two IDs");
         };
         assert_eq!(one.as_str(), "mine");
         let expected = format!(
-            "{{\"id\":\"mine\",\"see\":\"my notes/b c.md\",\"Q\":\"Two\\nlines\",\"A\":\"x\"}}\n{{\"id\":\"{two}\",\"draft\":true,\"Q\":\"{{{{c1::y}}}}\"}}\n"
+            "{{\"id\":\"mine\",\"see\":\"my notes/b c.md\",\"created\":\"2026-12-27T14:03:00+00:00\",\"Q\":\"Two\\nlines\",\"A\":\"x\"}}\n{{\"id\":\"{two}\",\"draft\":true,\"created\":\"2026-12-27T14:03:00+00:00\",\"Q\":\"{{{{c1::y}}}}\"}}\n"
         );
         assert_eq!(added.text, expected);
         assert_eq!(
@@ -587,7 +607,7 @@ mod tests {
             format!("{{\"id\": \"old\", \"Q\": \"q\", \"A\": \"a\"}}\n{expected}")
         );
         let item = "{\"Q\": \"q\", \"A\": \"a\"}";
-        let error = add(&catalog(&store), "new/b.jsonl", item, 4, false).unwrap_err();
+        let error = add(&catalog(&store), "new/b.jsonl", item, 4, &now(), false).unwrap_err();
         assert!(error.to_string().contains("srl create"), "{error}");
         assert!(!store.file("new").exists());
         let created = create(&catalog(&store), "new/b.jsonl", false).unwrap();
@@ -599,7 +619,7 @@ mod tests {
             }
         );
         assert_eq!(read(&store, "new/b.jsonl"), "");
-        let added = add(&catalog(&store), "new/b.jsonl", item, 4, false).unwrap();
+        let added = add(&catalog(&store), "new/b.jsonl", item, 4, &now(), false).unwrap();
         assert_eq!(read(&store, "new/b.jsonl"), added.text);
         // The temporary files were in `.srl/tmp/`, and are gone.
         let names = |dir: &Path| {
@@ -613,7 +633,7 @@ mod tests {
         let catalog = catalog(&store);
         assert!(catalog.problems().is_empty(), "{:?}", catalog.problems());
         let taken = "{\"id\": \"old\", \"Q\": \"q\", \"A\": \"a\"}";
-        assert!(add(&catalog, "a.jsonl", taken, 3, false).is_err());
+        assert!(add(&catalog, "a.jsonl", taken, 3, &now(), false).is_err());
     }
 
     #[test]
@@ -640,7 +660,7 @@ mod tests {
             "{\"Q\": \"q\", \"A\": \"a\"}\nnot json",
         ] {
             assert!(
-                add(&catalog(&store), "a.jsonl", input, 3, false).is_err(),
+                add(&catalog(&store), "a.jsonl", input, 3, &now(), false).is_err(),
                 "accepted {input}"
             );
         }
@@ -698,7 +718,7 @@ mod tests {
         assert!(catalog.problems().is_empty(), "{:?}", catalog.problems());
         let item = "{\"Q\": \"q\", \"A\": \"a\"}";
         for path in ["cards/new/a.jsonl", "cards/b.json", "cards/c.xml"] {
-            add(&catalog_with(&store, &config), path, item, 3, false).unwrap();
+            add(&catalog_with(&store, &config), path, item, 3, &now(), false).unwrap();
             assert!(read(&store, path).contains('q'), "{path}");
         }
     }
@@ -824,10 +844,10 @@ mod tests {
             ),
         ]);
         let item = "{\"id\": \"new1\", \"Q\": \"r\", \"A\": \"a\"}\n{\"id\": \"new2\", \"Q\": \"s\", \"A\": \"a\"}";
-        let added = add(&catalog(&store), "a.jsonl", item, 3, false).unwrap();
+        let added = add(&catalog(&store), "a.jsonl", item, 3, &now(), false).unwrap();
         assert_eq!(
             added.text,
-            "{\"id\":\"new1\",\"Q\":\"r\",\"A\":\"a\"}\n{\"id\":\"new2\",\"Q\":\"s\",\"A\":\"a\"}\n"
+            "{\"id\":\"new1\",\"created\":\"2026-12-27T14:03:00+00:00\",\"Q\":\"r\",\"A\":\"a\"}\n{\"id\":\"new2\",\"created\":\"2026-12-27T14:03:00+00:00\",\"Q\":\"s\",\"A\":\"a\"}\n"
         );
         assert_eq!(
             read(&store, "a.jsonl"),
@@ -837,17 +857,17 @@ mod tests {
             )
         );
         let item = "{\"id\": \"new3\", \"Q\": \"t\", \"A\": \"a\"}";
-        add(&catalog(&store), "b.jsonl", item, 3, false).unwrap();
+        add(&catalog(&store), "b.jsonl", item, 3, &now(), false).unwrap();
         assert_eq!(
             read(&store, "b.jsonl"),
-            "{\"id\": \"old2\", \"Q\": \"q\", \"A\": \"a\"}\r\n{\"id\":\"new3\",\"Q\":\"t\",\"A\":\"a\"}\r\n"
+            "{\"id\": \"old2\", \"Q\": \"q\", \"A\": \"a\"}\r\n{\"id\":\"new3\",\"created\":\"2026-12-27T14:03:00+00:00\",\"Q\":\"t\",\"A\":\"a\"}\r\n"
         );
         let item = "{\"id\": \"new4\", \"Q\": \"u\", \"A\": \"a\"}";
         create(&catalog(&store), "c/new.jsonl", false).unwrap();
-        add(&catalog(&store), "c/new.jsonl", item, 3, false).unwrap();
+        add(&catalog(&store), "c/new.jsonl", item, 3, &now(), false).unwrap();
         assert_eq!(
             read(&store, "c/new.jsonl"),
-            "{\"id\":\"new4\",\"Q\":\"u\",\"A\":\"a\"}\n"
+            "{\"id\":\"new4\",\"created\":\"2026-12-27T14:03:00+00:00\",\"Q\":\"u\",\"A\":\"a\"}\n"
         );
         assert!(
             catalog(&store).problems().is_empty(),
@@ -926,12 +946,13 @@ mod tests {
             "a.json",
             "{\"id\": \"aaa3\", \"Q\": \"s\", \"A\": \"c\"}",
             3,
+            &now(),
             false,
         )
         .unwrap();
         assert_eq!(
             added.text,
-            "{\n  \"id\": \"aaa3\",\n  \"Q\": \"s\",\n  \"A\": \"c\"\n}\n"
+            "{\n  \"id\": \"aaa3\",\n  \"created\": \"2026-12-27T14:03:00+00:00\",\n  \"Q\": \"s\",\n  \"A\": \"c\"\n}\n"
         );
         let catalog = catalog_with(&store, &config);
         assert!(catalog.problems().is_empty(), "{:?}", catalog.problems());

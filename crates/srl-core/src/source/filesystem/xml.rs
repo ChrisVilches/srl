@@ -280,7 +280,7 @@ fn entries(element: &BytesStart<'_>) -> Result<Vec<(String, Value)>, String> {
             .map_err(|error| format!("the attribute `{key}` is not valid ({error})"))?
             .replace("\r\n", "\n");
         let value = match key.as_str() {
-            "id" | "kind" | "see" => Value::from(value),
+            "id" | "kind" | "see" | "created" => Value::from(value),
             "draft" => match value.as_str() {
                 "true" => Value::Bool(true),
                 "false" => Value::Bool(false),
@@ -293,7 +293,7 @@ fn entries(element: &BytesStart<'_>) -> Result<Vec<(String, Value)>, String> {
             _ => {
                 return Err(format!(
                     "`{key}` is not a header entry; an `<item>`'s attributes are `id`, `kind`, \
-                     `see` and `draft`"
+                     `see`, `draft` and `created`"
                 ));
             }
         };
@@ -672,6 +672,13 @@ fn element(
         ("kind", entries.kind.clone()),
         ("see", entries.see.clone()),
         ("draft", entries.draft.then(|| "true".to_owned())),
+        (
+            "created",
+            entries
+                .created
+                .as_ref()
+                .map(|created| created.as_str().to_owned()),
+        ),
     ];
     for (key, value) in attributes {
         if let Some(value) = value {

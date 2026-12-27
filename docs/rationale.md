@@ -306,6 +306,36 @@ Trade-off: every item carries an ID, and whoever writes an item outside
 `srl add` makes up one, unique in the store; copying an item copies its
 ID, which is an error until you give the copy another.
 
+## Why an item may say when it was created
+
+When an item was written is worth keeping: to find what you added
+lately, to see how a collection grew, or to study a question only once
+it has left your short-term memory. The log can't tell it, since a card
+may never have been reviewed, and a file's dates change with every edit
+and every clone. So it is a header entry, `created`, kept with the item
+in every source.
+
+- **Optional.** Items written before it existed, and every tool that
+  writes items without it, keep working as they did: an item without
+  `created` behaves as every item did before. `srl` never gives a
+  `created` to an item that exists, as it never gives one an ID.
+- **Two forms.** `srl add` writes a time to the second with its offset,
+  as the log does, so that nothing is lost. A person writing XML by hand
+  types a date, `created="2026-12-27"`, which is all a study day needs.
+  Each form has one reading, and anything else is an error, as with every
+  entry.
+- **Kept as written.** A date stays a date and a time keeps its offset,
+  so writing an item again never changes its text.
+- **One use in scheduling, by a fixed rule.** `srl next` doesn't offer an
+  item's cards on the study day it was created (see
+  [scheduling.md](scheduling.md), "Items created today"). There is no
+  setting: a delay of one study day is the simplest rule that keeps a
+  fresh question from being answered from short-term memory.
+
+Trade-off: an item written without `created`, by hand or by a script,
+is offered the day it is written, and `srl edit` given an item without
+`created` drops it, as any entry left out.
+
 ## Why `.` separates a card's suffix
 
 A card ID must name its item from its text alone: the log keeps card IDs

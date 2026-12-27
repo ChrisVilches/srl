@@ -129,7 +129,8 @@ An item is one JSON object, the **item object**:
 - Lowercase keys are its header entries: `id` (made by `srl add` when
   you leave it out), `draft` (`true` or `false`), `see` (the path of the note
   shown as its context), `kind` (`qa` by default, or a kind program named
-  in `[kinds]` of `.srl/config.toml`).
+  in `[kinds]` of `.srl/config.toml`), `created` (when it was created:
+  `srl add` gives the current time when you leave it out).
 - Uppercase keys are its fields, such as `Q` and `A`; their values are
   text, a newline written `\n`.
 
