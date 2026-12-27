@@ -7,9 +7,10 @@ import type { ChatMessage, ShownCard } from './api';
 // its answer come first.
 const PREAMBLE =
   "I'm studying with flashcards, and I'd like to chat about the card below. " +
-  'Its question and answer are as the card gives them: Markdown, with math in TeX between $ or $$, ' +
-  'and a cloze deletion as {{c1::text}}. The note the card was written from, its context, follows them ' +
-  'when it has one. My message comes after the card.';
+  'Its question and answer are as the card gives them: Markdown, with math in TeX between $ or $$. ' +
+  'When the question hides part of itself, as a cloze deletion does, the question as I was asked it ' +
+  'comes first, then the question with the hidden part revealed. The note the card was written from, ' +
+  'its context, follows them when it has one. My message comes after the card.';
 
 // The card as the LLM reads it: its question as asked, the question with
 // its blanks filled in when the card has them, its answer when it has one,
