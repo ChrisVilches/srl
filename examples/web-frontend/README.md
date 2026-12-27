@@ -34,7 +34,8 @@ macOS and Windows (it is tried on Linux only).
 - The card's ID is not on the card. **Details** (`i`), at the left of its
   header, opens its details in a modal: everything srl says about it, to
   trace it back to where it comes from and what happened to it. Its card
-  and item IDs, its kind (a built-in one too), its source, the name
+  and item IDs, its kind (a built-in one too), its source, when its item
+  was created (or "unknown", for an item that doesn't say), the name
   of its collection, the note its context comes from, its status (with the
   reason, if it is suspended, and the day it is active again, if it was
   suspended for some days), its place in the schedule, the day it is

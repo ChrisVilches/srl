@@ -65,6 +65,9 @@ export type FoundCard = {
   suspend_end: string | null;
   kind: string;
   see: string | null;
+  // When its item was created, as written (docs/items.md, "Creation"), if
+  // it says.
+  created: string | null;
   excerpt: string;
 };
 
@@ -98,7 +101,7 @@ export const fieldLabel = (field: FieldDescription) => field.label ?? field.name
 export type Collection = { name: string };
 
 // An item object for `srl add --stdin` (docs/items.md, "The item object"): its header
-// entries kind, see and draft, and its fields.
+// entries kind, see and draft, and its fields. srl add gives it created.
 export type NewItem = Record<string, string | boolean>;
 
 // How the --on-change program's last run went: error is what it printed to

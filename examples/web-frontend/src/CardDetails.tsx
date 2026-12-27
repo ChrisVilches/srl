@@ -7,9 +7,9 @@ import { Modal } from './Modal';
 import { queries } from './queries';
 
 // Everything srl says about a card, to trace it back to where it comes from
-// and what happened to it: its IDs and kind, its collection and source,
-// the note it names as its context, where it is in its schedule, and its
-// history in the log. Study shows
+// and what happened to it: its IDs and kind, when its item was created, its
+// collection and source, the note it names as its context, where it is in
+// its schedule, and its history in the log. Study shows
 // it in a modal (CardDetailsDialog), Browse above the chosen card.
 
 const RATING_NAMES: Record<Rating, { name: string; color: string }> = {
@@ -73,6 +73,9 @@ export function CardDetails({ card, readHistory = true }: { card: FoundCard; rea
           ) : (
             'no'
           )}
+        </Entry>
+        <Entry name="Created" mono={card.created !== null} wide>
+          {card.created?.replace('T', ' ') ?? <None>unknown</None>}
         </Entry>
         <Entry name="Collection" mono wide>
           {card.collection}
@@ -188,6 +191,7 @@ const SKELETON_VALUES: { width: string; wide?: boolean }[] = [
   { width: 'w-12' },
   { width: 'w-24' },
   { width: 'w-8' },
+  { width: 'w-48', wide: true },
   { width: 'w-72', wide: true },
   { width: 'w-60', wide: true },
 ];
