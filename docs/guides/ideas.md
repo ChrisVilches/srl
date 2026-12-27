@@ -93,3 +93,27 @@ Each part of `srl` already allows this:
 
 - **How well an agent's judgment agrees with yours**, by having it rate
   answers you also rated yourself.
+
+## Creation time
+
+Uses of an item's `created` (see [items.md](../items.md), "Creation")
+built on `srl` as it is, each marked **Important** or **Enhancement** as
+in [ideas.md](../ideas.md), "Creation time", which lists the uses that
+would change `srl`.
+
+- **Important: giving old items a `created`.** Items written before
+  `created` existed have none, and `srl` never gives one to an item that
+  exists. A script could give each a date through `srl show --json` and
+  `srl edit --stdin`: the day its line or element first appears in the
+  history of a store kept with git (`git log --follow --reverse` on its
+  collection, looking for its ID), or else the study day of its cards'
+  first review (`srl log id:ID --json`), which is later than its
+  creation but close to it.
+- **Enhancement: keeping the dates of an import.** An importer gives each
+  item the `created` of what it imports, which `srl add` keeps: an
+  Anki note's ID is the time it was created, in milliseconds.
+- **Enhancement: `srl-web`** could filter and sort its card browser by
+  `created`, once there is a selector for it, and show the items created
+  each day beside the reviews in its Activity view.
+- **Enhancement: `srl-tui`** could show `created` with a card, as
+  `srl-web`'s details do.

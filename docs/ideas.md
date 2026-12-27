@@ -217,6 +217,55 @@ questions", once it is planned.
   program can do, such as a database file of another format, or items
   behind a web service.
 
+## Creation time
+
+An item's `created` (see [items.md](items.md), "Creation") is used in one
+place today: `srl next` holds back the cards of items created today (see
+[scheduling.md](scheduling.md), "Items created today"). Other uses, each
+marked **Important**, wanted soon because something is missing without
+it, or **Enhancement**, nice to have. Uses built on top of `srl` are in
+[guides/ideas.md](guides/ideas.md), "Creation time".
+
+- **Important: a warning for a `created` in the future.** A mistyped
+  year, `created="2062-12-27"`, holds an item's cards back until that
+  day, without a word. `srl check` could warn about a `created` later
+  than today, as it warns about likely mistakes in a `qa` item (see
+  [cli.md](cli.md), "Checking").
+- **Important: a selector for it.** `created:` picking cards by the study
+  day their item was created: `created:2026-12-27`, `created:2026-12` for
+  a month, and days before today, such as `created:<7` for the last week
+  (see [selectors.md](selectors.md)). Without it, finding what you added
+  lately takes `srl find --json` and a script, and frontends can't
+  filter on it with a selector. An item without `created` would match
+  none of them.
+- **Important: keeping `created` through `srl edit`.** `srl edit` takes
+  each object as the whole new item, so a script that writes an item
+  from scratch, rather than from what `srl show --json` prints, drops
+  its `created` without a word (see [cli.md](cli.md), "Editing items").
+  To decide: keep the rule and document the pattern, warn when an edit
+  removes `created`, or keep the old `created` when an edit gives none
+  (which would make `created` the one entry an edit can't remove).
+- **Enhancement: `created` in the frontend contract.** `srl next --json`
+  could give it, so that a frontend shows how old a question is while it
+  is studied, without a call to `srl find` (see
+  [frontends.md](frontends.md), "What a frontend gets").
+- **Enhancement: new cards in the order they were created.** New cards
+  come in the order they are written (see
+  [scheduling.md](scheduling.md), "Choosing the next card"). A setting
+  could order them by `created` instead, oldest first, with the items
+  without one in written order after, or before, them.
+- **Enhancement: statistics.** `srl stats` could count the items created
+  each day, beside the reviews of each day, and the delay between an
+  item's creation and its first review.
+- **Enhancement: `created` for kind programs.** `make` could get the
+  item's `created`, as it gets `see` and the study day (see
+  [cards.md](cards.md), "Kind programs"), for a kind whose card depends
+  on how old its item is. It would be part of `make`'s input only, since
+  `validate` and `groups`, whose answers are kept, see the fields alone.
+- **Enhancement: sorting `srl find`.** `srl find` lists cards in the
+  order they are written; an option could list them by `created`, the
+  newest first, as a browser of recent items wants.
+
 ## The log
 
 - **Undoing the last event: `srl undo`.** A review rated by mistake (a
