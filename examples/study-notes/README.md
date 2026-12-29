@@ -1,8 +1,8 @@
 # A custom workflow: the notes most worth studying
 
 `study_notes.py` lists the N notes, the files items name with `see`, that
-you most need to read again: the notes of your leeches, then of the cards
-you have rated Again most often lately.
+you most need to read again right now: those whose cards you keep
+failing, whether one card again and again or several now and then.
 
 ```sh
 python3 study_notes.py                      # the 10 notes, of every card
@@ -12,9 +12,9 @@ python3 study_notes.py --verbose is:active  # and why each note is there
 
 ```
 $ python3 study_notes.py --verbose
-rust/ownership.md  k3m9q1.1  leech  again 60% of last 10  lapses 9
-rust/lifetimes.md  p4n8d2.2  again 50% of last 4  lapses 2
-rust/traits.md  x7k2m9  again 0% of last 3  lapses 0
+rust/ownership.md  score 2.14  failing 4 of 12 cards  leeches 1  worst k3m9q1.1
+rust/lifetimes.md  score 0.82  failing 1 of 3 cards  worst p4n8d2.2
+rust/traits.md  score 0.00  failing 0 of 5 cards
 ```
 
 It is an example of a workflow built on the CLI alone, with no new
@@ -36,26 +36,30 @@ So a whole run is two `srl` commands, however large the store.
 
 Meant for Linux, macOS and Windows; tried on Linux only.
 
-## How cards are ranked
+## How notes are ranked
 
-Only the cards whose item has a `see` count. For each, the reviews since
-its last reset (see [docs/scheduling.md](../../docs/scheduling.md),
-"Reset") give:
+Only the cards whose item has a `see` count. Each has a **weakness**, from
+0 to 1, from its reviews since its last reset (see
+[docs/scheduling.md](../../docs/scheduling.md), "Reset"):
 
-- **again share**: the share of Again (1) among its last `--reviews`
-  reviews, 10 by default;
-- **lapses**: its Agains after its first review, as FSRS counts lapses
-  (see [docs/scheduling.md](../../docs/scheduling.md), "Replay").
+- a leech is 1, the most (see
+  [docs/scheduling.md](../../docs/scheduling.md), "Leeches");
+- any other card is the number of Agains among its last 10 reviews,
+  over the number of those reviews plus one. The extra one is an
+  imaginary good review, so a single Again on a fresh card is 0.5, not
+  as bad as a leech, while 9 Agains of 10 are 0.82. A card never
+  reviewed, or without a recent Again, is 0.
 
-The cards are sorted leeches first, then by again share, highest first,
-then by lapses, most first; cards never reviewed come after the others,
-and card IDs break ties. The notes are taken in that order, each once,
-until there are N (`-n`, 10 by default). With `--verbose`, each line also
-gives the worst card that names the note, and its numbers.
+A note's **score** is the sum of the weaknesses of its cards: about how
+many of its cards you are failing. Several weak cards add up past one
+very weak card, and cards going well add nothing, so a big note doesn't
+rise just by having many cards. Notes are printed by score, highest
+first, then by their weakest card, then by path; notes with nothing
+failing come last. `-n` says how many, 10 by default.
 
 Every other argument is the selector, given as it is to both commands:
-`-is:new` leaves out the cards never reviewed, and `is:active` drafts
-and suspended cards. A selector that matches nothing gives no notes.
+`is:active` leaves out drafts and suspended cards. A selector that
+matches nothing gives no notes.
 
 ## Tests
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """The notes most worth studying: the N notes (the files items name with
-`see`) whose cards are leeches or were graded worst lately.
+`see`) whose cards you are failing the most right now.
 
 An example of a custom workflow over the CLI: two commands give all it
 needs, `srl find --json` for each card's note and whether it is a leech,
-and `srl log --json` for each card's ratings (see docs/cli.md). It ranks
-the cards that have a note, leeches first, then by the share of Again in
-their last reviews, and prints the notes of the first cards, each once:
+and `srl log --json` for each card's ratings (see docs/cli.md). Each card
+has a weakness from 0 to 1, from its last reviews; a note's score is the
+sum of the weaknesses of its cards, so one card failed again and again
+and several cards failed now and then both make a note worth studying.
+The notes with the highest scores are printed, best to study first:
 
     python3 study_notes.py                     # the 10 notes, of every card
     python3 study_notes.py -n 5 in:rust        # 5 notes, of the cards of in:rust
@@ -24,6 +26,8 @@ import subprocess
 import sys
 
 AGAIN = 1
+# How many of a card's last reviews its weakness looks at.
+LAST_REVIEWS = 10
 
 
 def run_srl(srl, args):
@@ -51,75 +55,66 @@ def ratings_by_card(events):
     return ratings
 
 
-def score(card, ratings, last):
-    """What ranks a card: whether it is a leech, the share of Again in
-    its last `last` reviews, and its lapses, the Agains after its first
-    review (see docs/scheduling.md, "Replay")."""
-    recent = ratings[-last:]
-    again_share = recent.count(AGAIN) / len(recent) if recent else 0.0
-    lapses = ratings[1:].count(AGAIN)
-    return {
-        "card": card["id"],
-        "see": card["see"],
-        "leech": card["leech"],
-        "reviews": len(ratings),
-        "again_share": again_share,
-        "lapses": lapses,
-    }
+def weakness(leech, ratings):
+    """How much a card is being failed now, from 0 to 1: 1 for a leech,
+    which srl says keeps being forgotten (see docs/scheduling.md,
+    "Leeches"); otherwise the Agains of its last reviews over their
+    number plus one, so that one Again of one review is 0.5, not 1, and
+    a card never reviewed is 0."""
+    if leech:
+        return 1.0
+    recent = ratings[-LAST_REVIEWS:]
+    return recent.count(AGAIN) / (len(recent) + 1)
 
 
-def rank(cards, events, last=10):
-    """The scores of the cards that have a note, worst first: leeches,
-    then the highest share of Again, then the most lapses; cards never
-    reviewed come last. Card IDs break ties."""
+def rank(cards, events):
+    """The notes of the cards, worst first: by the sum of the weaknesses
+    of their cards, then by their weakest card's, then by path."""
     ratings = ratings_by_card(events)
-    scores = [score(card, ratings.get(card["id"], []), last) for card in cards if card["see"]]
-    scores.sort(key=lambda s: s["card"])
-    scores.sort(
-        key=lambda s: (s["leech"], s["reviews"] > 0, s["again_share"], s["lapses"]),
-        reverse=True,
-    )
-    return scores
-
-
-def notes(scores, n):
-    """The first `n` notes of the ranked scores, each once, with the
-    score of the worst card that names it."""
-    chosen = {}
-    for s in scores:
-        if len(chosen) == n:
-            break
-        chosen.setdefault(s["see"], s)
-    return list(chosen.values())
+    by_note = {}
+    for card in cards:
+        if not card["see"]:
+            continue
+        note = by_note.setdefault(
+            card["see"],
+            {"see": card["see"], "score": 0.0, "cards": 0, "weak": 0, "leeches": 0,
+             "worst": None, "worst_weakness": 0.0},
+        )
+        w = weakness(card["leech"], ratings.get(card["id"], []))
+        note["score"] += w
+        note["cards"] += 1
+        note["weak"] += w > 0
+        note["leeches"] += card["leech"]
+        if note["worst"] is None or w > note["worst_weakness"]:
+            note["worst"], note["worst_weakness"] = card["id"], w
+    notes = sorted(by_note.values(), key=lambda note: note["see"])
+    notes.sort(key=lambda note: (note["score"], note["worst_weakness"]), reverse=True)
+    return notes
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("-n", type=int, default=10, help="how many notes (default 10)")
-    parser.add_argument(
-        "--reviews", type=int, default=10, help="how many last reviews of a card count (default 10)"
-    )
     parser.add_argument("--srl", default="srl", help="the srl program (default: srl from PATH)")
     parser.add_argument("--dir", help="the store, as srl --dir takes it")
     parser.add_argument("--verbose", action="store_true", help="say why each note is there")
     args, selector = parser.parse_known_args()
-    if args.n < 1 or args.reviews < 1:
-        parser.error("-n and --reviews must be at least 1")
+    if args.n < 1:
+        parser.error("-n must be at least 1")
 
     srl = [args.srl, *(["--dir", args.dir] if args.dir else [])]
     cards = run_srl(srl, ["find", *selector])
     events = run_srl(srl, ["log", *selector]) if cards else []
-    for s in notes(rank(cards, events, args.reviews), args.n):
-        if args.verbose and not s["reviews"]:
-            print(f"{s['see']}  {s['card']}  never reviewed")
-        elif args.verbose:
-            leech = "leech  " if s["leech"] else ""
+    for note in rank(cards, events)[: args.n]:
+        if args.verbose:
+            leeches = f"  leeches {note['leeches']}" if note["leeches"] else ""
+            worst = f"  worst {note['worst']}" if note["weak"] else ""
             print(
-                f"{s['see']}  {s['card']}  {leech}again {s['again_share']:.0%} "
-                f"of last {min(s['reviews'], args.reviews)}  lapses {s['lapses']}"
+                f"{note['see']}  score {note['score']:.2f}  "
+                f"failing {note['weak']} of {note['cards']} cards{leeches}{worst}"
             )
         else:
-            print(s["see"])
+            print(note["see"])
 
 
 if __name__ == "__main__":

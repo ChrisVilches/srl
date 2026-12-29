@@ -4,7 +4,7 @@ folder. They never run srl: hand-made JSON stands in for its output.
 
 import unittest
 
-from study_notes import notes, rank, ratings_by_card
+from study_notes import rank, ratings_by_card, weakness
 
 
 def card(id, see="a.md", leech=False):
@@ -19,6 +19,10 @@ def reset(card):
     return {"type": "reset", "card": card}
 
 
+def paths(notes):
+    return [note["see"] for note in notes]
+
+
 class Ratings(unittest.TestCase):
     def test_a_reset_forgets_the_reviews_before_it(self):
         events = [review("a.1", 1), review("a.1", 1), reset("a.1"), review("a.1", 3)]
@@ -29,38 +33,54 @@ class Ratings(unittest.TestCase):
         self.assertEqual(ratings_by_card(events), {"a.1": [2]})
 
 
+class Weakness(unittest.TestCase):
+    def test_a_leech_is_the_weakest(self):
+        self.assertEqual(weakness(True, [3, 3]), 1.0)
+
+    def test_agains_over_reviews_plus_one(self):
+        self.assertEqual(weakness(False, []), 0.0)
+        self.assertEqual(weakness(False, [1]), 0.5)
+        self.assertEqual(weakness(False, [1, 3, 1]), 0.5)
+        self.assertEqual(weakness(False, [3, 4]), 0.0)
+
+    def test_only_the_last_ten_reviews_count(self):
+        self.assertEqual(weakness(False, [1] * 5 + [3] * 10), 0.0)
+
+
 class Rank(unittest.TestCase):
-    def test_leeches_come_first_then_the_most_agains(self):
-        cards = [card("a.1"), card("b.1"), card("c.1", leech=True)]
-        events = [review("a.1", 1), review("a.1", 3), review("b.1", 1), review("c.1", 4)]
-        self.assertEqual([s["card"] for s in rank(cards, events)], ["c.1", "b.1", "a.1"])
+    def test_several_failing_cards_beat_one(self):
+        cards = [card("a.1", "one.md"), card("b.1", "many.md"), card("b.2", "many.md")]
+        events = [review("a.1", 1), review("a.1", 1)]
+        events += [review(c, r) for c in ("b.1", "b.2") for r in (1, 3)]
+        # one.md: 2/3; many.md: 1/3 + 1/3, a tie broken by the worst card.
+        self.assertEqual(paths(rank(cards, events)), ["one.md", "many.md"])
+        events.append(review("b.2", 1))
+        self.assertEqual(paths(rank(cards, events)), ["many.md", "one.md"])
 
-    def test_only_the_last_reviews_count(self):
-        cards = [card("a.1"), card("b.1")]
-        events = [review("a.1", 1)] * 3 + [review("a.1", 3)] * 2 + [review("b.1", 1), review("b.1", 3)]
-        self.assertEqual([s["card"] for s in rank(cards, events, last=2)], ["b.1", "a.1"])
-        self.assertEqual([s["card"] for s in rank(cards, events, last=5)], ["a.1", "b.1"])
+    def test_cards_going_well_add_nothing(self):
+        cards = [card("a.1", "big.md"), card("a.2", "big.md"), card("b.1", "small.md")]
+        events = [review("a.1", 3), review("a.2", 4), review("b.1", 1)]
+        self.assertEqual(paths(rank(cards, events)), ["small.md", "big.md"])
 
-    def test_lapses_break_ties_and_a_first_again_is_not_one(self):
-        cards = [card("a.1"), card("b.1")]
-        events = [review("a.1", 1), review("a.1", 3), review("b.1", 3), review("b.1", 1)]
-        scores = rank(cards, events)
-        self.assertEqual([(s["card"], s["lapses"]) for s in scores], [("b.1", 1), ("a.1", 0)])
+    def test_a_leech_counts_as_much_as_a_card_failed_every_time(self):
+        cards = [card("a.1", "leech.md", leech=True), card("b.1", "failed.md")]
+        events = [review("a.1", 3)] + [review("b.1", 1)] * 10
+        self.assertEqual(paths(rank(cards, events)), ["leech.md", "failed.md"])
 
-    def test_cards_never_reviewed_come_after_the_reviewed(self):
-        cards = [card("a.1"), card("b.1")]
-        self.assertEqual([s["card"] for s in rank(cards, [review("b.1", 4)])], ["b.1", "a.1"])
+    def test_notes_without_failures_come_last_by_path(self):
+        cards = [card("a.1", "z.md"), card("b.1", "y.md"), card("c.1", "x.md")]
+        self.assertEqual(paths(rank(cards, [review("a.1", 1)])), ["z.md", "x.md", "y.md"])
 
     def test_cards_without_a_note_are_left_out(self):
         self.assertEqual(rank([card("a.1", see=None)], [review("a.1", 1)]), [])
 
-
-class Notes(unittest.TestCase):
-    def test_each_note_once_up_to_n(self):
-        cards = [card("a.1", "x.md"), card("b.1", "x.md"), card("c.1", "y.md"), card("d.1", "z.md")]
-        events = [review("a.1", 1), review("b.1", 1), review("c.1", 1), review("c.1", 3)]
-        chosen = notes(rank(cards, events), 2)
-        self.assertEqual([(s["see"], s["card"]) for s in chosen], [("x.md", "a.1"), ("y.md", "c.1")])
+    def test_what_verbose_shows(self):
+        cards = [card("a.1"), card("a.2", leech=True), card("a.3")]
+        [note] = rank(cards, [review("a.1", 1)])
+        self.assertEqual(
+            {k: note[k] for k in ("score", "cards", "weak", "leeches", "worst")},
+            {"score": 1.5, "cards": 3, "weak": 2, "leeches": 1, "worst": "a.2"},
+        )
 
 
 if __name__ == "__main__":
