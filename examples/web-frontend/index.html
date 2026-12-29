@@ -2,7 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- A phone's keyboard shrinks the page, not only what shows of it
+         (interactive-widget), so that 100dvh, the height of every view and
+         of a modal at most, is what is left above it: a modal with a text
+         field, such as Suspend's or Chat's, fits there whole. Safari
+         doesn't know it, and keeps the keyboard over the page. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <title>srl</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- Installed from a phone's browser, it opens as an app, without the

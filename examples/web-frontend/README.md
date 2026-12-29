@@ -199,6 +199,10 @@ macOS and Windows (it is tried on Linux only).
   each scroll on their own (`src/TopBar.tsx`). Scrolling past the end of
   one stops there, so on a phone the page doesn't move, and its address
   bar stays.
+- A phone's keyboard shrinks the page to what is left above it, so a
+  modal with a text field, such as Suspend's or Chat's, fits there whole,
+  and a view's buttons at its bottom stay in sight (`index.html`). Safari,
+  which doesn't do this, keeps the keyboard over the page.
 - Dark, or light with the button at the right of the top bar, which
   shows the theme it switches to: a sun in dark, a moon in light. The choice
   is kept in the browser's localStorage, not taken from the system's
